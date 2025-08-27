@@ -1,31 +1,44 @@
+import { useState } from 'react';
 import { Upload, FileText, Clock, CheckCircle2, TrendingUp } from 'lucide-react';
 import { cn } from '@/utils';
+import FileUpload from '@/components/FileUpload';
 
-// Placeholder component for CSV upload area
+// Enhanced Upload Area component using the real FileUpload component
 function UploadArea() {
+  const [uploadedJobId, setUploadedJobId] = useState<number | null>(null);
+  
+  const handleJobCreated = (jobId: number) => {
+    setUploadedJobId(jobId);
+    // Could add success toast notification here
+    console.log(`Job ${jobId} created successfully`);
+  };
+
   return (
     <div className="card p-8">
-      <div className="text-center">
+      <div className="text-center mb-6">
         <div className="mx-auto w-16 h-16 bg-primary-50 rounded-full flex items-center justify-center mb-4">
           <Upload className="w-8 h-8 text-primary-600" />
         </div>
         <h3 className="text-lg font-semibold text-gray-900 mb-2">
           Upload CSV File
         </h3>
-        <p className="text-gray-600 mb-6 max-w-md mx-auto">
+        <p className="text-gray-600 max-w-md mx-auto">
           Drop your healthcare leads CSV file here or click to browse. 
           We'll enrich each lead with Google and Yelp ratings.
         </p>
-        <div className="border-2 border-dashed border-gray-300 rounded-lg p-12 hover:border-primary-400 hover:bg-primary-50/30 transition-colors cursor-pointer">
-          <div className="flex flex-col items-center gap-2">
-            <FileText className="w-8 h-8 text-gray-400" />
-            <p className="text-sm text-gray-600">
-              <span className="font-medium text-primary-600">Click to upload</span> or drag and drop
-            </p>
-            <p className="text-xs text-gray-500">CSV files up to 10MB</p>
-          </div>
-        </div>
       </div>
+      
+      {/* Use the real FileUpload component */}
+      <FileUpload onJobCreated={handleJobCreated} />
+      
+      {/* Show success message when job is created */}
+      {uploadedJobId && (
+        <div className="mt-4 p-3 bg-green-50 border border-green-200 rounded-md">
+          <p className="text-sm text-green-700">
+            Job #{uploadedJobId} created successfully! Processing will begin automatically.
+          </p>
+        </div>
+      )}
     </div>
   );
 }

@@ -7,7 +7,7 @@ generator client {
 
 datasource db {
   provider = "sqlite"
-  url      = "file:./lead_enricher.db"
+  url      = env("DATABASE_URL")
 }
 
 // Jobs table for tracking scraping jobs

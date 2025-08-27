@@ -50,7 +50,7 @@ export const jobsApi = {
   // Create new job by uploading CSV
   async createJob(file: File): Promise<JobCreateResponse> {
     const formData = new FormData();
-    formData.append('csvFile', file);
+    formData.append('file', file);
 
     const response = await fetch(`${API_BASE_URL}/jobs`, {
       method: 'POST',

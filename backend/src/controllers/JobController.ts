@@ -126,8 +126,10 @@ export class JobController {
         });
       });
 
-      const response: JobResponse = {
-        job: {
+      const response = {
+        success: true,
+        jobId: job.id,
+        data: {
           id: job.id,
           filename: job.filename,
           status: job.status as JobStatus,
@@ -151,16 +153,16 @@ export class JobController {
 
       if (error instanceof AppError) {
         res.status(error.statusCode).json({
-          error: error.name,
-          message: error.message
+          success: false,
+          error: error.message
         });
       } else {
         logger.error('Job creation failed', {
           error: error instanceof Error ? error.message : String(error)
         });
         res.status(500).json({
-          error: 'Internal Server Error',
-          message: 'Failed to create job'
+          success: false,
+          error: 'Failed to create job'
         });
       }
     }

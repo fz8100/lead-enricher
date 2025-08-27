@@ -64,9 +64,27 @@ class App {
       },
     }));
 
-    // CORS configuration
+    // CORS configuration - Allow all localhost ports for local development
     this.app.use(cors({
-      origin: process.env.FRONTEND_URL || 'http://localhost:5173',
+      origin: (origin, callback) => {
+        // Allow requests with no origin (like mobile apps or curl requests)
+        if (!origin) return callback(null, true);
+        
+        // Allow any localhost origin with any port
+        const isLocalhost = /^http:\/\/localhost(:\d+)?$/.test(origin) || 
+                           /^http:\/\/127\.0\.0\.1(:\d+)?$/.test(origin);
+        
+        if (isLocalhost) {
+          return callback(null, true);
+        }
+        
+        // In production, you might want to restrict this
+        if (process.env.NODE_ENV === 'development') {
+          return callback(null, true);
+        }
+        
+        callback(new Error('Not allowed by CORS'));
+      },
       credentials: true,
       methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH'],
       allowedHeaders: ['Content-Type', 'Authorization'],

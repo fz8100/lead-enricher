@@ -4,7 +4,7 @@
 
 import type { ApiResponse, JobCreateResponse, JobData, JobDetails, ProgressUpdate, AppConfig } from '../types/job.types';
 
-const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001/api';
+const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || 'http://localhost:3010') + '/api';
 
 class ApiError extends Error {
   constructor(public status: number, message: string, public data?: any) {

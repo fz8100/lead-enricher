@@ -1,0 +1,112 @@
+{
+  "timestamp": "2025-08-27T12:50:09.117Z",
+  "overallStatus": "CRITICAL_ISSUES",
+  "totalScore": 13,
+  "testResults": [
+    {
+      "testName": "System Health Check",
+      "category": "Infrastructure",
+      "passed": false,
+      "duration": 80.18639999999982,
+      "details": {
+        "error": "Request failed with status code 404"
+      },
+      "score": 0
+    },
+    {
+      "testName": "Complete End-to-End Workflow",
+      "category": "Core Functionality",
+      "passed": false,
+      "duration": 143.4627999999998,
+      "details": {
+        "error": "Request failed with status code 500"
+      },
+      "score": 0
+    },
+    {
+      "testName": "Healthcare Business Recognition",
+      "category": "Healthcare Accuracy",
+      "passed": false,
+      "duration": 38.82100000000014,
+      "details": {
+        "error": "No jobs available for healthcare testing"
+      },
+      "score": 0
+    },
+    {
+      "testName": "Performance Benchmarks",
+      "category": "Performance",
+      "passed": false,
+      "duration": 18.42100000000005,
+      "details": {
+        "error": "jobsResponse.data.filter is not a function"
+      },
+      "score": 0
+    },
+    {
+      "testName": "Security Measures",
+      "category": "Security",
+      "passed": true,
+      "duration": 74.03279999999972,
+      "details": {
+        "securityScore": 80,
+        "tests": [
+          {
+            "test": "File Type Validation",
+            "passed": false
+          },
+          {
+            "test": "CORS Configuration",
+            "passed": true
+          },
+          {
+            "test": "Secure Error Handling",
+            "passed": true
+          },
+          {
+            "test": "Input Sanitization",
+            "passed": true
+          }
+        ],
+        "vulnerabilities": 1
+      },
+      "score": 80
+    },
+    {
+      "testName": "Data Quality Assessment",
+      "category": "Data Quality",
+      "passed": false,
+      "duration": 51.50350000000026,
+      "details": {
+        "error": "No jobs available for data quality testing"
+      },
+      "score": 0
+    }
+  ],
+  "performanceMetrics": {
+    "error": "jobsResponse.data.filter is not a function"
+  },
+  "securityAssessment": {
+    "securityScore": 80,
+    "tests": [
+      {
+        "test": "File Type Validation",
+        "passed": false
+      },
+      {
+        "test": "CORS Configuration",
+        "passed": true
+      },
+      {
+        "test": "Secure Error Handling",
+        "passed": true
+      },
+      {
+        "test": "Input Sanitization",
+        "passed": true
+      }
+    ],
+    "vulnerabilities": 1
+  },
+  "deploymentReadiness": false
+}

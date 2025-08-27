@@ -1,0 +1,156 @@
+// Lead Enricher Database Schema
+// Handles Apollo.io CSV structure with Google Places and Yelp enrichments
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = "file:./lead_enricher.db"
+}
+
+// Jobs table for tracking scraping jobs
+model Job {
+  id                 Int      @id @default(autoincrement())
+  filename           String
+  status             String   @default("PENDING") // PENDING, IN_PROGRESS, PAUSED, COMPLETED, FAILED
+  totalRecords       Int      @map("total_records")
+  processedRecords   Int      @default(0) @map("processed_records")
+  successfulMatches  Int      @default(0) @map("successful_matches")
+  failedMatches      Int      @default(0) @map("failed_matches")
+  createdAt          DateTime @default(now()) @map("created_at")
+  updatedAt          DateTime @updatedAt @map("updated_at")
+  
+  // Relations
+  leads              Lead[]
+  
+  @@map("jobs")
+}
+
+// Lead records from Apollo CSV (exact structure from specification)
+model Lead {
+  id                           Int      @id @default(autoincrement())
+  jobId                        Int      @map("job_id")
+  
+  // Apollo CSV Fields (exact field names from Apollo export)
+  industry                     String?
+  firstName                    String?   @map("first_name")
+  lastName                     String?   @map("last_name")
+  name                         String?   // Full contact name
+  organizationPhone            String?   @map("organization_phone") // Primary phone for matching
+  personalEmail                String?   @map("personal_email") // Usually @gmail, @yahoo (ignored for domain)
+  email                        String?   // Business email for domain extraction
+  estimatedNumEmployees        Int?      @map("estimated_num_employees")
+  title                        String?   // "Owner", "Founder", "CEO", "Practice Manager"
+  city                         String?
+  organizationName             String?   @map("organization_name") // Primary business name for matching
+  organizationMarketCap        BigInt?   @map("organization_market_cap")
+  organizationAnnualRevenue    BigInt?   @map("organization_annual_revenue")
+  organizationCountry          String?   @map("organization_country") // "United States"
+  organizationPostalCode       String?   @map("organization_postal_code") // ZIP code
+  organizationState            String?   @map("organization_state") // State
+  seniority                    String?   // "founder", "owner", "manager"
+  
+  // Derived Fields
+  domain                       String?   // Extracted from business email
+  websiteLocation              String?   @map("website_location") // JSON: Location scraped from website
+  originalData                 String?   @map("original_data") // JSON: Complete CSV row backup
+  
+  // Processing Status
+  status                       String @default("PENDING") // PENDING, PROCESSING, COMPLETED, FAILED
+  createdAt                    DateTime @default(now()) @map("created_at")
+  
+  // Relations
+  job                          Job @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  enrichments                  Enrichment[]
+  matchValidations             MatchValidation[]
+  
+  // Performance Indexes
+  @@index([organizationPhone], name: "idx_leads_org_phone") // Fast phone number lookups
+  @@index([organizationName], name: "idx_leads_org_name")   // Fast business name lookups  
+  @@index([domain], name: "idx_leads_domain")              // Fast domain lookups
+  @@index([status], name: "idx_leads_status")              // Fast status filtering
+  @@index([jobId, status], name: "idx_leads_job_status")   // Fast job progress queries
+  @@index([city, organizationState], name: "idx_leads_location") // Fast location lookups
+  @@map("leads")
+}
+
+// Enrichment results from Google Places and Yelp
+model Enrichment {
+  id                    Int      @id @default(autoincrement())
+  leadId                Int      @map("lead_id")
+  platform              String   // GOOGLE, YELP
+  listingUrl            String?  @map("listing_url")
+  businessNameFound     String?  @map("business_name_found")
+  rating                Float?
+  reviewCount           Int?     @map("review_count")
+  confidenceScore       Float    @map("confidence_score")
+  matchFactors          String?  @map("match_factors") // JSON: Details about how match was made
+  scrapedAt             DateTime @default(now()) @map("scraped_at")
+  
+  // Additional scraped data (for validation)
+  address               String?
+  phoneNumber           String?  @map("phone_number")
+  website               String?
+  categories            String?  // JSON array of business categories
+  businessHours         String?  @map("business_hours") // JSON: operating hours
+  
+  // Relations
+  lead                  Lead @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  
+  // Performance Indexes
+  @@index([leadId], name: "idx_enrichments_lead")          // Fast lead-based lookups
+  @@index([platform], name: "idx_enrichments_platform")   // Fast platform filtering
+  @@index([confidenceScore], name: "idx_enrichments_confidence") // Fast confidence sorting
+  @@index([scrapedAt], name: "idx_enrichments_scraped_at") // Fast time-based queries
+  @@map("enrichments")
+}
+
+// Match validation data for accuracy tracking
+model MatchValidation {
+  id                    Int      @id @default(autoincrement())
+  leadId                Int      @map("lead_id")
+  phoneMatchScore       Float?   @map("phone_match_score")
+  nameMatchScore        Float?   @map("name_match_score")
+  addressMatchScore     Float?   @map("address_match_score")
+  websiteMatchScore     Float?   @map("website_match_score")
+  categoryMatchScore    Float?   @map("category_match_score")
+  totalConfidence       Float    @map("total_confidence")
+  validationDetails     String?  @map("validation_details") // JSON: Detailed match analysis
+  requiresManualReview  Boolean  @default(false) @map("requires_manual_review")
+  createdAt             DateTime @default(now()) @map("created_at")
+  
+  // Relations
+  lead                  Lead @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  
+  // Performance Indexes
+  @@index([leadId], name: "idx_match_validations_lead")    // Fast lead-based lookups
+  @@index([totalConfidence], name: "idx_match_validations_confidence") // Fast confidence sorting
+  @@index([requiresManualReview], name: "idx_match_validations_review") // Fast review filtering
+  @@map("match_validations")
+}
+
+// Configuration settings for the scraper
+model Config {
+  id                    Int      @id @default(autoincrement())
+  key                   String   @unique
+  value                 String   // JSON value
+  description           String?
+  updatedAt             DateTime @updatedAt @map("updated_at")
+  
+  @@map("configs")
+}
+
+// Logs for tracking scraping activities and errors  
+model Log {
+  id          Int      @id @default(autoincrement())
+  jobId       Int?     @map("job_id")
+  leadId      Int?     @map("lead_id")
+  level       String   // INFO, WARN, ERROR, DEBUG
+  message     String
+  details     String?  // JSON: Additional context
+  timestamp   DateTime @default(now())
+  
+  @@map("logs")
+}

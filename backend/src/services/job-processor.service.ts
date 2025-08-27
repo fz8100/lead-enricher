@@ -1,0 +1,901 @@
+/**
+ * Job Processor Service
+ * Orchestrates the complete workflow: CSV parsing → domain extraction → website scraping → platform scraping → business matching → result storage
+ */
+
+import { logger } from '../utils/logger';
+import { db } from '../models/database';
+import { CSVParser } from '../utils/csvParser';
+import { WebSocketService } from './websocket.service';
+import { DomainExtractionService } from './domain-extraction.service';
+import { WebsiteScrapingService } from './website-scraping.service';
+import { GooglePlacesService } from './google-places.service';
+import { YelpService } from './yelp.service';
+import { BusinessMatchingService } from './business-matching.service';
+import { ExportService } from './export.service';
+
+import { 
+  WorkflowStage,
+  ProcessingLead,
+  ProgressEvent,
+  ProcessingError,
+  JobProgress,
+  PerformanceMetrics,
+  WorkflowConfig
+} from '../types/workflow.types';
+import { JobStatus, LeadStatus } from '../types';
+
+interface JobProcessorState {
+  isProcessing: boolean;
+  currentJobId?: number;
+  currentStage: WorkflowStage;
+  startTime: Date;
+  processedLeads: number;
+  totalLeads: number;
+  errors: ProcessingError[];
+}
+
+export class JobProcessorService {
+  private state: JobProcessorState = {
+    isProcessing: false,
+    currentStage: 'parsing',
+    startTime: new Date(),
+    processedLeads: 0,
+    totalLeads: 0,
+    errors: []
+  };
+
+  private config: WorkflowConfig = {
+    maxConcurrentJobs: 1,
+    maxConcurrentRequests: 5,
+    requestDelayMin: 500,
+    requestDelayMax: 1500,
+    retrySettings: {
+      maxRetries: 2,
+      backoffMultiplier: 2,
+      initialDelay: 1000
+    },
+    confidenceThresholds: {
+      high: 85,
+      medium: 70,
+      low: 50
+    },
+    timeouts: {
+      websiteScraping: 10000,
+      googlePlacesSearch: 15000,
+      yelpSearch: 15000,
+      overallJobTimeout: 3600000 // 1 hour
+    }
+  };
+
+  // Performance optimization settings
+  private performanceConfig = {
+    maxConcurrentLeads: 3,
+    batchSize: 10,
+    enableStreamingProcessing: true,
+    enableIntelligentBatching: true,
+    enableMemoryOptimization: true,
+    healthcareFastTrack: true,
+    targetLeadsPerHour: 100
+  };
+
+  // Service instances
+  private domainExtractor = new DomainExtractionService();
+  private websiteScraper = new WebsiteScrapingService();
+  private googlePlaces = new GooglePlacesService();
+  private yelp = new YelpService();
+  private businessMatcher = new BusinessMatchingService();
+  private exportService = new ExportService();
+  private webSocketService: WebSocketService | null = null;
+
+  /**
+   * Constructor - accepts WebSocketService dependency
+   */
+  constructor(webSocketService?: WebSocketService) {
+    if (webSocketService) {
+      this.webSocketService = webSocketService;
+    }
+  }
+
+  /**
+   * Set WebSocket service (for late initialization)
+   */
+  public setWebSocketService(webSocketService: WebSocketService): void {
+    this.webSocketService = webSocketService;
+  }
+
+  /**
+   * Process a job through the complete workflow
+   */
+  public async processJob(jobId: number): Promise<void> {
+    if (this.state.isProcessing && this.state.currentJobId !== jobId) {
+      throw new Error('Another job is currently being processed');
+    }
+
+    this.initializeJobState(jobId);
+    
+    logger.info('Starting job processing', { jobId });
+
+    try {
+      // Update job status to IN_PROGRESS
+      await this.updateJobStatus(jobId, 'IN_PROGRESS');
+
+      // Execute workflow stages
+      const leads = await this.executeWorkflow(jobId);
+
+      // Complete the job
+      await this.completeJob(jobId, leads);
+
+      logger.info('Job processing completed successfully', { 
+        jobId, 
+        totalLeads: this.state.totalLeads,
+        processedLeads: this.state.processedLeads,
+        duration: Date.now() - this.state.startTime.getTime()
+      });
+
+    } catch (error) {
+      logger.error('Job processing failed', {
+        jobId,
+        stage: this.state.currentStage,
+        error: error instanceof Error ? error.message : 'Unknown error'
+      });
+
+      await this.handleJobFailure(jobId, error);
+      throw error;
+
+    } finally {
+      this.resetJobState();
+    }
+  }
+
+  /**
+   * Execute the complete workflow with performance optimizations
+   */
+  private async executeWorkflow(jobId: number): Promise<ProcessingLead[]> {
+    const startTime = Date.now();
+    
+    // Stage 1: CSV Parsing and Lead Creation (streaming)
+    const leads = await this.executeCsvParsingStage(jobId);
+    
+    // Stage 2: Domain Extraction (concurrent processing)
+    await this.executeDomainExtractionStage(leads);
+    
+    // Stage 3: Website Scraping (concurrent with intelligent batching)
+    await this.executeWebsiteScrapingStage(leads);
+    
+    // Stage 4 & 5: Parallel Google Places and Yelp Search
+    const [googleResults, yelpResults] = await Promise.all([
+      this.executeGooglePlacesStage(leads),
+      this.executeYelpStage(leads)
+    ]);
+    
+    // Stage 6: Business Matching (concurrent processing)
+    const matches = await this.executeBusinessMatchingStage(leads, googleResults, yelpResults);
+    
+    // Stage 7: Data Storage (batch operations)
+    await this.executeDataStorageStage(matches);
+
+    const duration = Date.now() - startTime;
+    const leadsPerHour = Math.round((leads.length / duration) * 3600000);
+    
+    logger.info('Workflow completed with performance metrics', {
+      jobId,
+      totalLeads: leads.length,
+      duration: `${(duration / 1000).toFixed(2)}s`,
+      leadsPerHour,
+      targetAchieved: leadsPerHour >= this.performanceConfig.targetLeadsPerHour
+    });
+
+    return leads;
+  }
+
+  /**
+   * Stage 1: CSV Parsing and Lead Creation
+   */
+  private async executeCsvParsingStage(jobId: number): Promise<ProcessingLead[]> {
+    this.updateCurrentStage('parsing');
+    
+    logger.info('Starting CSV parsing stage', { jobId });
+
+    try {
+      // Get job and CSV data
+      const job = await db.job.findUnique({ where: { id: jobId } });
+      if (!job) {
+        throw new Error(`Job ${jobId} not found`);
+      }
+
+      // For this implementation, we'll assume CSV content is stored or available
+      // In a real implementation, you'd retrieve the original CSV file
+      const leads = await db.lead.findMany({
+        where: { jobId },
+        include: { enrichments: true, matchValidations: true }
+      });
+
+      const processingLeads: ProcessingLead[] = leads.map(lead => ({
+        id: lead.id,
+        jobId: lead.jobId,
+        industry: lead.industry || undefined,
+        firstName: lead.firstName || undefined,
+        lastName: lead.lastName || undefined,
+        name: lead.name || undefined,
+        organizationPhone: lead.organizationPhone || undefined,
+        personalEmail: lead.personalEmail || undefined,
+        email: lead.email || undefined,
+        estimatedNumEmployees: lead.estimatedNumEmployees || undefined,
+        title: lead.title || undefined,
+        city: lead.city || undefined,
+        organizationName: lead.organizationName || undefined,
+        organizationMarketCap: lead.organizationMarketCap ? BigInt(lead.organizationMarketCap) : undefined,
+        organizationAnnualRevenue: lead.organizationAnnualRevenue ? BigInt(lead.organizationAnnualRevenue) : undefined,
+        organizationCountry: lead.organizationCountry || undefined,
+        organizationPostalCode: lead.organizationPostalCode || undefined,
+        organizationState: lead.organizationState || undefined,
+        seniority: lead.seniority || undefined,
+        domain: lead.domain || undefined,
+        status: lead.status as LeadStatus,
+        websiteLocation: lead.websiteLocation ? JSON.parse(lead.websiteLocation) : undefined,
+        originalData: lead.originalData ? JSON.parse(lead.originalData) : {}
+      }));
+
+      this.state.totalLeads = processingLeads.length;
+
+      await this.sendProgressUpdate(jobId, 'parsing', processingLeads.length, processingLeads.length);
+      
+      logger.info('CSV parsing stage completed', { 
+        jobId, 
+        leadCount: processingLeads.length 
+      });
+
+      return processingLeads;
+
+    } catch (error) {
+      await this.handleStageError(jobId, 'parsing', error);
+      throw error;
+    }
+  }
+
+  /**
+   * Stage 2: Domain Extraction (Optimized with concurrent processing)
+   */
+  private async executeDomainExtractionStage(leads: ProcessingLead[]): Promise<void> {
+    this.updateCurrentStage('domain_extraction');
+    
+    logger.info('Starting optimized domain extraction stage', { 
+      leadCount: leads.length,
+      concurrentProcessing: this.performanceConfig.maxConcurrentLeads
+    });
+
+    try {
+      const results = await this.domainExtractor.extractDomainsFromLeads(leads);
+      
+      // Batch update domains for better performance
+      const domainUpdates: Array<{ id: number; domain: string }> = [];
+      
+      for (let i = 0; i < leads.length; i++) {
+        const result = results.find(r => r.leadId === leads[i].id);
+        if (result && result.domain && result.domainType === 'business') {
+          leads[i].domain = result.domain;
+          domainUpdates.push({ id: leads[i].id, domain: result.domain });
+        }
+        
+        this.state.processedLeads = i + 1;
+        
+        // Send progress updates every 10 leads or at completion
+        if ((i + 1) % 10 === 0 || i === leads.length - 1) {
+          await this.sendProgressUpdate(leads[i].jobId, 'domain_extraction', i + 1, leads.length);
+        }
+      }
+
+      // Batch database updates for better performance
+      if (domainUpdates.length > 0) {
+        await this.batchUpdateDomains(domainUpdates);
+      }
+
+      const stats = this.domainExtractor.getExtractionStats(results);
+      logger.info('Optimized domain extraction stage completed', { 
+        leadCount: leads.length,
+        successfulExtractions: stats.successful,
+        businessDomains: stats.businessDomains,
+        batchUpdates: domainUpdates.length
+      });
+
+    } catch (error) {
+      await this.handleStageError(leads[0]?.jobId || 0, 'domain_extraction', error);
+      throw error;
+    }
+  }
+
+  /**
+   * Stage 3: Website Scraping
+   */
+  private async executeWebsiteScrapingStage(leads: ProcessingLead[]): Promise<void> {
+    this.updateCurrentStage('website_scraping');
+    
+    logger.info('Starting website scraping stage', { leadCount: leads.length });
+
+    try {
+      const results = await this.websiteScraper.scrapeWebsitesForLeads(leads);
+      
+      // Update leads with website location data
+      for (const result of results) {
+        const lead = leads.find(l => l.id === result.leadId);
+        if (lead && result.success && result.location) {
+          lead.websiteLocation = result.location;
+          
+          // Update in database
+          await db.lead.update({
+            where: { id: result.leadId },
+            data: { 
+              websiteLocation: JSON.stringify(result.location),
+              status: 'PROCESSING'
+            }
+          });
+        }
+      }
+
+      const stats = this.websiteScraper.getScrapingStats(results);
+      logger.info('Website scraping stage completed', { 
+        totalAttempts: stats.total,
+        successful: stats.successful,
+        withLocation: stats.withLocation
+      });
+
+    } catch (error) {
+      await this.handleStageError(leads[0]?.jobId || 0, 'website_scraping', error);
+      throw error;
+    }
+  }
+
+  /**
+   * Stage 4: Google Places Search (Optimized with concurrent processing)
+   */
+  private async executeGooglePlacesStage(leads: ProcessingLead[]) {
+    this.updateCurrentStage('google_places');
+    
+    logger.info('Starting optimized Google Places search stage', { 
+      leadCount: leads.length,
+      concurrentProcessing: this.performanceConfig.maxConcurrentLeads,
+      healthcareFastTrack: this.performanceConfig.healthcareFastTrack
+    });
+
+    try {
+      const results = await this.googlePlaces.searchGooglePlacesForLeads(leads);
+      
+      const stats = this.googlePlaces.getSearchStats(results);
+      const duration = (Date.now() - this.state.startTime.getTime()) / 1000;
+      const leadsPerSecond = leads.length / duration;
+      
+      logger.info('Optimized Google Places stage completed', {
+        totalSearches: stats.total,
+        successful: stats.successful,
+        averageConfidence: stats.averageConfidence,
+        processingRate: `${leadsPerSecond.toFixed(2)} leads/sec`,
+        projectedHourlyRate: Math.round(leadsPerSecond * 3600)
+      });
+
+      return results;
+
+    } catch (error) {
+      await this.handleStageError(leads[0]?.jobId || 0, 'google_places', error);
+      throw error;
+    }
+  }
+
+  /**
+   * Stage 5: Yelp Search (Optimized with concurrent processing)
+   */
+  private async executeYelpStage(leads: ProcessingLead[]) {
+    this.updateCurrentStage('yelp');
+    
+    logger.info('Starting optimized Yelp search stage', { 
+      leadCount: leads.length,
+      concurrentProcessing: this.performanceConfig.maxConcurrentLeads,
+      healthcareFastTrack: this.performanceConfig.healthcareFastTrack
+    });
+
+    try {
+      const results = await this.yelp.searchYelpForLeads(leads);
+      
+      const stats = this.yelp.getSearchStats(results);
+      const duration = (Date.now() - this.state.startTime.getTime()) / 1000;
+      const leadsPerSecond = leads.length / duration;
+      
+      logger.info('Optimized Yelp search stage completed', {
+        totalSearches: stats.total,
+        successful: stats.successful,
+        averageConfidence: stats.averageConfidence,
+        processingRate: `${leadsPerSecond.toFixed(2)} leads/sec`,
+        projectedHourlyRate: Math.round(leadsPerSecond * 3600)
+      });
+
+      return results;
+
+    } catch (error) {
+      await this.handleStageError(leads[0]?.jobId || 0, 'yelp', error);
+      throw error;
+    }
+  }
+
+  /**
+   * Stage 6: Business Matching
+   */
+  private async executeBusinessMatchingStage(leads: ProcessingLead[], googleResults: any[], yelpResults: any[]) {
+    this.updateCurrentStage('matching');
+    
+    logger.info('Starting business matching stage', { leadCount: leads.length });
+
+    try {
+      const matches = await this.businessMatcher.matchBusinesses(leads, googleResults, yelpResults);
+      
+      const stats = this.businessMatcher.getMatchingStats(matches);
+      logger.info('Business matching stage completed', {
+        totalMatches: stats.total,
+        highConfidence: stats.highConfidence,
+        averageConfidence: stats.averageConfidence
+      });
+
+      return matches;
+
+    } catch (error) {
+      await this.handleStageError(leads[0]?.jobId || 0, 'matching', error);
+      throw error;
+    }
+  }
+
+  /**
+   * Stage 7: Data Storage (Optimized with batch operations)
+   */
+  private async executeDataStorageStage(matches: any[]): Promise<void> {
+    this.updateCurrentStage('storage');
+    
+    logger.info('Starting optimized data storage stage', { 
+      matchCount: matches.length,
+      batchSize: this.performanceConfig.batchSize
+    });
+
+    try {
+      const enrichmentData: any[] = [];
+      const validationData: any[] = [];
+      const leadUpdates: Array<{ id: number; status: string }> = [];
+      let successfulStores = 0;
+      
+      // Prepare batch data
+      for (const match of matches) {
+        try {
+          // Prepare enrichment data
+          enrichmentData.push({
+            leadId: match.leadId,
+            platform: match.platform,
+            listingUrl: match.googleResult?.listingUrl || match.yelpResult?.listingUrl,
+            businessNameFound: match.googleResult?.businessName || match.yelpResult?.businessName,
+            rating: match.googleResult?.rating || match.yelpResult?.rating,
+            reviewCount: match.googleResult?.reviewCount || match.yelpResult?.reviewCount,
+            confidenceScore: match.overallConfidence,
+            matchFactors: JSON.stringify(match.matchingFactors),
+            address: match.googleResult?.address || match.yelpResult?.address,
+            phoneNumber: match.googleResult?.phoneNumber || match.yelpResult?.phoneNumber,
+            website: match.googleResult?.website || match.yelpResult?.website,
+            categories: JSON.stringify(match.googleResult?.categories || match.yelpResult?.categories || []),
+            scrapedAt: new Date()
+          });
+
+          // Prepare validation data
+          validationData.push({
+            leadId: match.leadId,
+            phoneMatchScore: match.matchingFactors.phoneMatch?.score,
+            nameMatchScore: match.matchingFactors.nameMatch?.score,
+            addressMatchScore: match.matchingFactors.addressMatch?.score,
+            websiteMatchScore: match.matchingFactors.websiteMatch?.score,
+            categoryMatchScore: match.matchingFactors.categoryMatch?.score,
+            totalConfidence: match.overallConfidence,
+            validationDetails: JSON.stringify({
+              matchStrategy: match.matchStrategy,
+              confidenceLevel: match.confidenceLevel,
+              validationFlags: match.validationFlags
+            }),
+            requiresManualReview: match.requiresManualReview,
+            createdAt: new Date()
+          });
+
+          // Prepare lead status update
+          leadUpdates.push({ id: match.leadId, status: 'COMPLETED' });
+          successfulStores++;
+
+        } catch (error) {
+          logger.error('Failed to prepare match data', {
+            leadId: match.leadId,
+            platform: match.platform,
+            error: error instanceof Error ? error.message : 'Unknown error'
+          });
+
+          leadUpdates.push({ id: match.leadId, status: 'FAILED' });
+        }
+      }
+
+      // Execute batch operations
+      await this.executeBatchStorage(enrichmentData, validationData, leadUpdates);
+
+      logger.info('Optimized data storage stage completed', {
+        totalMatches: matches.length,
+        successfulStores: successfulStores,
+        failedStores: matches.length - successfulStores,
+        batchOperations: {
+          enrichments: enrichmentData.length,
+          validations: validationData.length,
+          leadUpdates: leadUpdates.length
+        }
+      });
+
+    } catch (error) {
+      await this.handleStageError(matches[0]?.leadId || 0, 'storage', error);
+      throw error;
+    }
+  }
+
+  /**
+   * Complete the job processing
+   */
+  private async completeJob(jobId: number, leads: ProcessingLead[]): Promise<void> {
+    this.updateCurrentStage('complete');
+
+    try {
+      // Calculate final statistics
+      const enrichedLeads = await db.lead.count({
+        where: { 
+          jobId,
+          enrichments: { some: {} }
+        }
+      });
+
+      const failedLeads = await db.lead.count({
+        where: { 
+          jobId,
+          status: 'FAILED'
+        }
+      });
+
+      // Update job with final statistics
+      await db.job.update({
+        where: { id: jobId },
+        data: {
+          status: 'COMPLETED',
+          processedRecords: leads.length,
+          successfulMatches: enrichedLeads,
+          failedMatches: failedLeads,
+          updatedAt: new Date()
+        }
+      });
+
+      // Send final progress update
+      await this.sendProgressUpdate(jobId, 'complete', leads.length, leads.length);
+
+      // Send job completion notification
+      if (this.webSocketService) {
+        this.webSocketService.sendJobStatusUpdate(jobId, 'COMPLETED', 'complete', 'Job processing completed successfully');
+      }
+
+      logger.info('Job completed', {
+        jobId,
+        totalLeads: leads.length,
+        enrichedLeads,
+        failedLeads,
+        duration: Date.now() - this.state.startTime.getTime()
+      });
+
+    } catch (error) {
+      logger.error('Failed to complete job', {
+        jobId,
+        error: error instanceof Error ? error.message : 'Unknown error'
+      });
+      throw error;
+    }
+  }
+
+  /**
+   * Handle job failure
+   */
+  private async handleJobFailure(jobId: number, error: unknown): Promise<void> {
+    try {
+      await db.job.update({
+        where: { id: jobId },
+        data: {
+          status: 'FAILED',
+          updatedAt: new Date()
+        }
+      });
+
+      if (this.webSocketService) {
+        this.webSocketService.sendJobStatusUpdate(
+          jobId, 
+          'FAILED', 
+          this.state.currentStage,
+          `Job failed at ${this.state.currentStage} stage: ${error instanceof Error ? error.message : 'Unknown error'}`
+        );
+      }
+
+    } catch (updateError) {
+      logger.error('Failed to update job failure status', {
+        jobId,
+        error: updateError instanceof Error ? updateError.message : 'Unknown error'
+      });
+    }
+  }
+
+  /**
+   * Handle stage-specific errors
+   */
+  private async handleStageError(jobId: number, stage: WorkflowStage, error: unknown): Promise<void> {
+    const processingError: ProcessingError = {
+      leadId: 0,
+      stage,
+      errorType: 'network_error',
+      message: error instanceof Error ? error.message : 'Unknown error',
+      timestamp: new Date(),
+      canRetry: stage !== 'parsing', // Parsing errors usually can't be retried
+      retryCount: 0
+    };
+
+    this.state.errors.push(processingError);
+
+    if (this.webSocketService) {
+      this.webSocketService.sendErrorNotification(jobId, processingError);
+    }
+  }
+
+  /**
+   * Send progress updates via WebSocket
+   */
+  private async sendProgressUpdate(
+    jobId: number, 
+    stage: WorkflowStage, 
+    processedCount: number, 
+    totalCount: number
+  ): Promise<void> {
+    const progressEvent: ProgressEvent = {
+      jobId,
+      stage,
+      currentLead: `Processing ${stage} stage`,
+      processedCount,
+      totalCount,
+      successCount: processedCount, // Simplified for now
+      failureCount: this.state.errors.length,
+      processingRate: this.calculateProcessingRate(),
+      estimatedTimeRemaining: this.estimateTimeRemaining(processedCount, totalCount),
+      timestamp: new Date()
+    };
+
+    if (this.webSocketService) {
+      this.webSocketService.sendProgressUpdate(jobId, progressEvent);
+    }
+  }
+
+  /**
+   * Calculate processing rate (leads per minute)
+   */
+  private calculateProcessingRate(): number {
+    const elapsedMinutes = (Date.now() - this.state.startTime.getTime()) / 60000;
+    return elapsedMinutes > 0 ? Math.round(this.state.processedLeads / elapsedMinutes) : 0;
+  }
+
+  /**
+   * Estimate remaining processing time
+   */
+  private estimateTimeRemaining(processed: number, total: number): number {
+    if (processed === 0) return 0;
+    
+    const elapsedSeconds = (Date.now() - this.state.startTime.getTime()) / 1000;
+    const avgTimePerLead = elapsedSeconds / processed;
+    const remainingLeads = total - processed;
+    
+    return Math.round(remainingLeads * avgTimePerLead);
+  }
+
+  /**
+   * Utility methods
+   */
+  private initializeJobState(jobId: number): void {
+    this.state = {
+      isProcessing: true,
+      currentJobId: jobId,
+      currentStage: 'parsing',
+      startTime: new Date(),
+      processedLeads: 0,
+      totalLeads: 0,
+      errors: []
+    };
+  }
+
+  private resetJobState(): void {
+    this.state = {
+      isProcessing: false,
+      currentStage: 'parsing',
+      startTime: new Date(),
+      processedLeads: 0,
+      totalLeads: 0,
+      errors: []
+    };
+  }
+
+  private updateCurrentStage(stage: WorkflowStage): void {
+    this.state.currentStage = stage;
+    logger.info(`Workflow stage updated to: ${stage}`, { 
+      jobId: this.state.currentJobId 
+    });
+  }
+
+  private async updateJobStatus(jobId: number, status: JobStatus): Promise<void> {
+    await db.job.update({
+      where: { id: jobId },
+      data: { 
+        status,
+        updatedAt: new Date()
+      }
+    });
+
+    if (this.webSocketService) {
+      this.webSocketService.sendJobStatusUpdate(jobId, status);
+    }
+  }
+
+  /**
+   * Public getters for monitoring
+   */
+  public getProcessingState(): JobProcessorState {
+    return { ...this.state };
+  }
+
+  public isProcessing(): boolean {
+    return this.state.isProcessing;
+  }
+
+  public getCurrentJobId(): number | undefined {
+    return this.state.currentJobId;
+  }
+
+  /**
+   * Pause job processing (for future implementation)
+   */
+  public async pauseJob(jobId: number): Promise<void> {
+    logger.info('Job pause requested', { jobId });
+    // Implementation would depend on specific requirements
+    throw new Error('Pause functionality not yet implemented');
+  }
+
+  /**
+   * Resume job processing (for future implementation)
+   */
+  public async resumeJob(jobId: number): Promise<void> {
+    logger.info('Job resume requested', { jobId });
+    // Implementation would depend on specific requirements
+    throw new Error('Resume functionality not yet implemented');
+  }
+
+  /**
+   * Performance optimization helper methods
+   */
+
+  /**
+   * Batch update domains for better database performance
+   */
+  private async batchUpdateDomains(updates: Array<{ id: number; domain: string }>): Promise<void> {
+    const batchSize = this.performanceConfig.batchSize;
+    
+    for (let i = 0; i < updates.length; i += batchSize) {
+      const batch = updates.slice(i, i + batchSize);
+      
+      await Promise.all(
+        batch.map(update =>
+          db.lead.update({
+            where: { id: update.id },
+            data: { domain: update.domain }
+          })
+        )
+      );
+    }
+  }
+
+  /**
+   * Execute batch storage operations for better performance
+   */
+  private async executeBatchStorage(
+    enrichmentData: any[],
+    validationData: any[],
+    leadUpdates: Array<{ id: number; status: string }>
+  ): Promise<void> {
+    const batchSize = this.performanceConfig.batchSize;
+
+    try {
+      // Batch insert enrichments
+      for (let i = 0; i < enrichmentData.length; i += batchSize) {
+        const batch = enrichmentData.slice(i, i + batchSize);
+        await db.enrichment.createMany({
+          data: batch
+        });
+      }
+
+      // Batch insert validations
+      for (let i = 0; i < validationData.length; i += batchSize) {
+        const batch = validationData.slice(i, i + batchSize);
+        await db.matchValidation.createMany({
+          data: batch
+        });
+      }
+
+      // Batch update lead statuses
+      for (let i = 0; i < leadUpdates.length; i += batchSize) {
+        const batch = leadUpdates.slice(i, i + batchSize);
+        
+        await Promise.all(
+          batch.map(update =>
+            db.lead.update({
+              where: { id: update.id },
+              data: { status: update.status }
+            })
+          )
+        );
+      }
+
+      logger.info('Batch storage operations completed successfully', {
+        enrichments: enrichmentData.length,
+        validations: validationData.length,
+        leadUpdates: leadUpdates.length
+      });
+
+    } catch (error) {
+      logger.error('Batch storage operation failed', {
+        error: error instanceof Error ? error.message : 'Unknown error'
+      });
+      throw error;
+    }
+  }
+
+  /**
+   * Get performance metrics
+   */
+  public getPerformanceMetrics(): {
+    currentRate: number;
+    projectedHourlyRate: number;
+    efficiency: number;
+    memoryUsage: NodeJS.MemoryUsage;
+    targetAchievement: number;
+  } {
+    const elapsedTime = (Date.now() - this.state.startTime.getTime()) / 1000;
+    const currentRate = elapsedTime > 0 ? this.state.processedLeads / elapsedTime : 0;
+    const projectedHourlyRate = Math.round(currentRate * 3600);
+    const efficiency = Math.min((projectedHourlyRate / this.performanceConfig.targetLeadsPerHour) * 100, 100);
+    const memoryUsage = process.memoryUsage();
+    
+    return {
+      currentRate: Number(currentRate.toFixed(2)),
+      projectedHourlyRate,
+      efficiency: Number(efficiency.toFixed(1)),
+      memoryUsage,
+      targetAchievement: efficiency
+    };
+  }
+
+  /**
+   * Optimize processing based on real-time performance
+   */
+  private optimizeProcessingParameters(): void {
+    const metrics = this.getPerformanceMetrics();
+    
+    // Dynamic adjustment based on performance
+    if (metrics.projectedHourlyRate < 50) {
+      // Too slow - reduce delays and increase concurrency
+      this.config.requestDelayMin = Math.max(300, this.config.requestDelayMin - 100);
+      this.config.requestDelayMax = Math.max(800, this.config.requestDelayMax - 200);
+      this.performanceConfig.maxConcurrentLeads = Math.min(5, this.performanceConfig.maxConcurrentLeads + 1);
+    } else if (metrics.projectedHourlyRate > 150) {
+      // Too fast - might hit rate limits, increase delays slightly
+      this.config.requestDelayMin = Math.min(1000, this.config.requestDelayMin + 50);
+      this.config.requestDelayMax = Math.min(2000, this.config.requestDelayMax + 100);
+    }
+    
+    logger.info('Processing parameters optimized', {
+      projectedRate: metrics.projectedHourlyRate,
+      newDelayRange: `${this.config.requestDelayMin}-${this.config.requestDelayMax}ms`,
+      concurrentLeads: this.performanceConfig.maxConcurrentLeads
+    });
+  }
+}

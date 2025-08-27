@@ -1,0 +1,63 @@
+{
+  "testExecution": {
+    "startTime": "2025-08-27T13:14:58.451Z",
+    "endTime": "2025-08-27T13:14:58.486Z",
+    "totalDuration": 35
+  },
+  "healthcareDataAnalysis": {
+    "totalRecords": 30,
+    "businessTypes": {
+      "medical practice": 18,
+      "higher education": 1,
+      "health, wellness & fitness": 1,
+      "unknown": 4,
+      "hospital & health care": 6
+    },
+    "geographicDistribution": {
+      "California": 7,
+      "Rhode Island": 1,
+      "North Carolina": 1,
+      "Tennessee": 2,
+      "unknown": 6,
+      "Michigan": 2,
+      "Texas": 3,
+      "District of Columbia": 1,
+      "Nevada": 1,
+      "Virginia": 1,
+      "Florida": 1,
+      "Connecticut": 1,
+      "New York": 1,
+      "Arizona": 1,
+      "Massachusetts": 1
+    },
+    "industryClassification": {
+      "dental": 3,
+      "other": 24,
+      "specialized": 1,
+      "medical": 2
+    }
+  },
+  "processingValidation": {
+    "csvParsingSuccess": true,
+    "recordsProcessed": 30,
+    "dataStructureValid": true,
+    "healthcarePatternsDetected": [
+      "Medical professional titles detected",
+      "Healthcare business entity patterns",
+      "Specialized healthcare practices"
+    ]
+  },
+  "systemReadiness": {
+    "codebaseStructure": true,
+    "dependenciesInstalled": true,
+    "configurationValid": false,
+    "databaseSchema": false,
+    "typesafetyScore": 0
+  },
+  "recommendations": [
+    "PERFORMANCE: Test with concurrent processing for 60+ leads/hour target",
+    "ACCURACY: Implement confidence score validation with 90%+ accuracy target",
+    "RELIABILITY: Add comprehensive error handling and retry logic",
+    "SECURITY: Implement rate limiting and anti-detection measures"
+  ]
+}

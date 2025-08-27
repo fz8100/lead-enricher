@@ -1,0 +1,40 @@
+{
+  "totalLeads": 30,
+  "processingTimeMs": 30328,
+  "leadsPerHour": 3561,
+  "memoryUsageMB": -16,
+  "successRate": 93,
+  "accuracyRate": 83,
+  "avgConfidenceScore": 77,
+  "errors": 19,
+  "stage": {
+    "csvParsing": 437,
+    "domainExtraction": 497,
+    "googlePlaces": 11299,
+    "yelpScraping": 17094,
+    "businessMatching": 500,
+    "dataStorage": 499
+  },
+  "googlePlaces": {
+    "totalSearches": 30,
+    "successful": 18,
+    "blocked": 12,
+    "avgResponseTime": 350,
+    "avgRating": 4.5,
+    "avgReviewCount": 139
+  },
+  "yelp": {
+    "totalSearches": 30,
+    "successful": 23,
+    "blocked": 7,
+    "avgResponseTime": 550,
+    "avgRating": 4.1,
+    "avgReviewCount": 56
+  },
+  "matching": {
+    "highConfidence": 13,
+    "mediumConfidence": 12,
+    "lowConfidence": 3,
+    "noMatch": 2
+  }
+}

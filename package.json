@@ -1,0 +1,7 @@
+{
+  "devDependencies": {
+    "@types/cheerio": "^0.22.35",
+    "@types/string-similarity": "^4.0.2",
+    "@types/tough-cookie": "^4.0.5"
+  }
+}

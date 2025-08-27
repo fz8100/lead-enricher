@@ -1,0 +1,429 @@
+/**
+ * Healthcare Professional Theme
+ * Clean, professional styling for healthcare industry professionals
+ */
+
+:root {
+  /* Healthcare Color Palette */
+  --healthcare-primary: #0066cc;        /* Medical blue */
+  --healthcare-primary-50: #e6f2ff;
+  --healthcare-primary-100: #b3d9ff;
+  --healthcare-primary-200: #80bfff;
+  --healthcare-primary-300: #4da6ff;
+  --healthcare-primary-400: #1a8cff;
+  --healthcare-primary-500: #0066cc;
+  --healthcare-primary-600: #0052a3;
+  --healthcare-primary-700: #003d7a;
+  --healthcare-primary-800: #002952;
+  --healthcare-primary-900: #001429;
+
+  --healthcare-success: #22c55e;        /* Medical green */
+  --healthcare-success-50: #f0fdf4;
+  --healthcare-success-100: #dcfce7;
+  --healthcare-success-200: #bbf7d0;
+  --healthcare-success-300: #86efac;
+  --healthcare-success-400: #4ade80;
+  --healthcare-success-500: #22c55e;
+  --healthcare-success-600: #16a34a;
+  --healthcare-success-700: #15803d;
+  --healthcare-success-800: #166534;
+  --healthcare-success-900: #14532d;
+
+  --healthcare-warning: #f59e0b;        /* Alert amber */
+  --healthcare-warning-50: #fffbeb;
+  --healthcare-warning-100: #fef3c7;
+  --healthcare-warning-200: #fde68a;
+  --healthcare-warning-300: #fcd34d;
+  --healthcare-warning-400: #fbbf24;
+  --healthcare-warning-500: #f59e0b;
+  --healthcare-warning-600: #d97706;
+  --healthcare-warning-700: #b45309;
+  --healthcare-warning-800: #92400e;
+  --healthcare-warning-900: #78350f;
+
+  --healthcare-error: #ef4444;          /* Critical red */
+  --healthcare-error-50: #fef2f2;
+  --healthcare-error-100: #fee2e2;
+  --healthcare-error-200: #fecaca;
+  --healthcare-error-300: #fca5a5;
+  --healthcare-error-400: #f87171;
+  --healthcare-error-500: #ef4444;
+  --healthcare-error-600: #dc2626;
+  --healthcare-error-700: #b91c1c;
+  --healthcare-error-800: #991b1b;
+  --healthcare-error-900: #7f1d1d;
+
+  /* Neutral Grays - Clean and Professional */
+  --healthcare-gray-50: #f8fafc;
+  --healthcare-gray-100: #f1f5f9;
+  --healthcare-gray-200: #e2e8f0;
+  --healthcare-gray-300: #cbd5e1;
+  --healthcare-gray-400: #94a3b8;
+  --healthcare-gray-500: #64748b;
+  --healthcare-gray-600: #475569;
+  --healthcare-gray-700: #334155;
+  --healthcare-gray-800: #1e293b;
+  --healthcare-gray-900: #0f172a;
+
+  /* Typography - Professional Sans-Serif */
+  --healthcare-font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', sans-serif;
+  --healthcare-font-mono: 'JetBrains Mono', 'Fira Code', monospace;
+
+  /* Spacing & Layout */
+  --healthcare-spacing-xs: 0.25rem;     /* 4px */
+  --healthcare-spacing-sm: 0.5rem;      /* 8px */
+  --healthcare-spacing-md: 0.75rem;     /* 12px */
+  --healthcare-spacing-lg: 1rem;        /* 16px */
+  --healthcare-spacing-xl: 1.5rem;      /* 24px */
+  --healthcare-spacing-2xl: 2rem;       /* 32px */
+  --healthcare-spacing-3xl: 3rem;       /* 48px */
+
+  /* Border Radius */
+  --healthcare-radius-sm: 0.25rem;      /* 4px */
+  --healthcare-radius-md: 0.5rem;       /* 8px */
+  --healthcare-radius-lg: 0.75rem;      /* 12px */
+  --healthcare-radius-xl: 1rem;         /* 16px */
+
+  /* Shadows - Professional depth */
+  --healthcare-shadow-xs: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+  --healthcare-shadow-sm: 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1);
+  --healthcare-shadow-md: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
+  --healthcare-shadow-lg: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
+  --healthcare-shadow-xl: 0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1);
+
+  /* Animation */
+  --healthcare-transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+  --healthcare-transition-slow: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* Base Styles */
+body {
+  font-family: var(--healthcare-font-family);
+  background-color: var(--healthcare-gray-50);
+  color: var(--healthcare-gray-900);
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Healthcare Card Components */
+.healthcare-card {
+  background: white;
+  border-radius: var(--healthcare-radius-lg);
+  border: 1px solid var(--healthcare-gray-200);
+  box-shadow: var(--healthcare-shadow-sm);
+  transition: var(--healthcare-transition);
+}
+
+.healthcare-card:hover {
+  border-color: var(--healthcare-gray-300);
+  box-shadow: var(--healthcare-shadow-md);
+}
+
+.healthcare-card-header {
+  padding: var(--healthcare-spacing-xl);
+  border-bottom: 1px solid var(--healthcare-gray-200);
+}
+
+.healthcare-card-body {
+  padding: var(--healthcare-spacing-xl);
+}
+
+.healthcare-card-footer {
+  padding: var(--healthcare-spacing-xl);
+  border-top: 1px solid var(--healthcare-gray-200);
+  background-color: var(--healthcare-gray-50);
+  border-radius: 0 0 var(--healthcare-radius-lg) var(--healthcare-radius-lg);
+}
+
+/* Buttons - Professional Healthcare Style */
+.btn-primary {
+  background-color: var(--healthcare-primary);
+  color: white;
+  border: 1px solid var(--healthcare-primary);
+  padding: var(--healthcare-spacing-md) var(--healthcare-spacing-xl);
+  border-radius: var(--healthcare-radius-md);
+  font-weight: 500;
+  transition: var(--healthcare-transition);
+  cursor: pointer;
+}
+
+.btn-primary:hover {
+  background-color: var(--healthcare-primary-700);
+  border-color: var(--healthcare-primary-700);
+  transform: translateY(-1px);
+  box-shadow: var(--healthcare-shadow-md);
+}
+
+.btn-success {
+  background-color: var(--healthcare-success);
+  color: white;
+  border: 1px solid var(--healthcare-success);
+}
+
+.btn-success:hover {
+  background-color: var(--healthcare-success-600);
+  border-color: var(--healthcare-success-600);
+}
+
+.btn-warning {
+  background-color: var(--healthcare-warning);
+  color: white;
+  border: 1px solid var(--healthcare-warning);
+}
+
+.btn-warning:hover {
+  background-color: var(--healthcare-warning-600);
+  border-color: var(--healthcare-warning-600);
+}
+
+.btn-outline {
+  background-color: transparent;
+  color: var(--healthcare-primary);
+  border: 1px solid var(--healthcare-primary);
+}
+
+.btn-outline:hover {
+  background-color: var(--healthcare-primary-50);
+  border-color: var(--healthcare-primary-600);
+}
+
+/* Status Indicators */
+.status-indicator {
+  display: inline-flex;
+  align-items: center;
+  padding: var(--healthcare-spacing-xs) var(--healthcare-spacing-sm);
+  border-radius: var(--healthcare-radius-sm);
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
+.status-online {
+  background-color: var(--healthcare-success-100);
+  color: var(--healthcare-success-800);
+}
+
+.status-warning {
+  background-color: var(--healthcare-warning-100);
+  color: var(--healthcare-warning-800);
+}
+
+.status-error {
+  background-color: var(--healthcare-error-100);
+  color: var(--healthcare-error-800);
+}
+
+.status-processing {
+  background-color: var(--healthcare-primary-100);
+  color: var(--healthcare-primary-800);
+}
+
+/* Progress Bars */
+.progress-bar {
+  width: 100%;
+  height: 0.5rem;
+  background-color: var(--healthcare-gray-200);
+  border-radius: var(--healthcare-radius-sm);
+  overflow: hidden;
+}
+
+.progress-fill {
+  height: 100%;
+  background-color: var(--healthcare-primary);
+  border-radius: var(--healthcare-radius-sm);
+  transition: width 0.3s ease;
+}
+
+.progress-fill.success {
+  background-color: var(--healthcare-success);
+}
+
+.progress-fill.warning {
+  background-color: var(--healthcare-warning);
+}
+
+.progress-fill.error {
+  background-color: var(--healthcare-error);
+}
+
+/* Confidence Score Visualization */
+.confidence-score {
+  display: inline-flex;
+  align-items: center;
+  padding: var(--healthcare-spacing-xs) var(--healthcare-spacing-sm);
+  border-radius: var(--healthcare-radius-md);
+  font-weight: 500;
+  font-size: 0.875rem;
+}
+
+.confidence-high {
+  background-color: var(--healthcare-success-100);
+  color: var(--healthcare-success-800);
+  border: 1px solid var(--healthcare-success-200);
+}
+
+.confidence-medium {
+  background-color: var(--healthcare-warning-100);
+  color: var(--healthcare-warning-800);
+  border: 1px solid var(--healthcare-warning-200);
+}
+
+.confidence-low {
+  background-color: var(--healthcare-error-100);
+  color: var(--healthcare-error-800);
+  border: 1px solid var(--healthcare-error-200);
+}
+
+.confidence-review {
+  background-color: var(--healthcare-gray-100);
+  color: var(--healthcare-gray-800);
+  border: 1px solid var(--healthcare-gray-200);
+}
+
+/* Tables */
+.healthcare-table {
+  width: 100%;
+  border-collapse: collapse;
+  background: white;
+  border-radius: var(--healthcare-radius-lg);
+  overflow: hidden;
+  box-shadow: var(--healthcare-shadow-sm);
+}
+
+.healthcare-table th {
+  background-color: var(--healthcare-gray-50);
+  color: var(--healthcare-gray-700);
+  padding: var(--healthcare-spacing-lg);
+  text-align: left;
+  font-weight: 600;
+  font-size: 0.875rem;
+  border-bottom: 1px solid var(--healthcare-gray-200);
+}
+
+.healthcare-table td {
+  padding: var(--healthcare-spacing-lg);
+  border-bottom: 1px solid var(--healthcare-gray-100);
+  color: var(--healthcare-gray-900);
+}
+
+.healthcare-table tbody tr:hover {
+  background-color: var(--healthcare-gray-50);
+}
+
+/* Form Elements */
+.healthcare-input {
+  width: 100%;
+  padding: var(--healthcare-spacing-md);
+  border: 1px solid var(--healthcare-gray-300);
+  border-radius: var(--healthcare-radius-md);
+  font-size: 0.875rem;
+  transition: var(--healthcare-transition);
+  background-color: white;
+}
+
+.healthcare-input:focus {
+  outline: none;
+  border-color: var(--healthcare-primary);
+  box-shadow: 0 0 0 3px var(--healthcare-primary-100);
+}
+
+.healthcare-input.error {
+  border-color: var(--healthcare-error);
+}
+
+.healthcare-input.error:focus {
+  box-shadow: 0 0 0 3px var(--healthcare-error-100);
+}
+
+/* Toast Notifications */
+.toast-success {
+  background-color: var(--healthcare-success-500);
+  color: white;
+  border-radius: var(--healthcare-radius-md);
+  box-shadow: var(--healthcare-shadow-lg);
+}
+
+.toast-error {
+  background-color: var(--healthcare-error-500);
+  color: white;
+  border-radius: var(--healthcare-radius-md);
+  box-shadow: var(--healthcare-shadow-lg);
+}
+
+.toast-warning {
+  background-color: var(--healthcare-warning-500);
+  color: white;
+  border-radius: var(--healthcare-radius-md);
+  box-shadow: var(--healthcare-shadow-lg);
+}
+
+/* Accessibility Features */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Focus indicators for keyboard navigation */
+*:focus-visible {
+  outline: 2px solid var(--healthcare-primary);
+  outline-offset: 2px;
+}
+
+/* Loading States */
+.loading-skeleton {
+  background: linear-gradient(90deg, var(--healthcare-gray-100) 25%, var(--healthcare-gray-200) 50%, var(--healthcare-gray-100) 75%);
+  background-size: 200% 100%;
+  animation: loading-shimmer 2s infinite;
+  border-radius: var(--healthcare-radius-md);
+}
+
+@keyframes loading-shimmer {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+
+/* Responsive Design */
+@media (max-width: 768px) {
+  .healthcare-card-header,
+  .healthcare-card-body,
+  .healthcare-card-footer {
+    padding: var(--healthcare-spacing-lg);
+  }
+  
+  .healthcare-table th,
+  .healthcare-table td {
+    padding: var(--healthcare-spacing-md);
+    font-size: 0.8125rem;
+  }
+}
+
+/* High Contrast Mode Support */
+@media (prefers-contrast: high) {
+  .healthcare-card {
+    border-width: 2px;
+  }
+  
+  .btn-primary,
+  .btn-success,
+  .btn-warning {
+    border-width: 2px;
+  }
+}
+
+/* Reduced Motion Support */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

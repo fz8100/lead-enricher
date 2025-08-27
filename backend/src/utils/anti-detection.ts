@@ -5,10 +5,7 @@
 
 import { logger } from './logger';
 import { 
-  AntiDetectionConfig, 
-  UserAgentPool, 
-  DelayConfig,
-  SessionConfig 
+  AntiDetectionConfig
 } from '../types/scraping.types';
 
 export class AntiDetectionManager {
@@ -78,7 +75,7 @@ export class AntiDetectionManager {
         userAgent = agents[Math.floor(Math.random() * agents.length)];
         break;
       
-      case 'weighted':
+      case 'weighted': {
         // Favor Chrome agents (more common)
         const weights = agents.map(agent => 
           agent.includes('Chrome') && !agent.includes('Edg') ? 3 :
@@ -86,6 +83,7 @@ export class AntiDetectionManager {
         );
         userAgent = this.weightedRandomSelect(agents, weights);
         break;
+      }
       
       default:
         userAgent = agents[0];

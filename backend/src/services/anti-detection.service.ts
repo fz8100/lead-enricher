@@ -11,6 +11,7 @@ import { SessionManager } from '../utils/session-manager';
 import { HeaderRandomizer, RandomizedHeaders } from '../utils/header-randomizer';
 import { CircuitBreaker } from '../utils/circuit-breaker';
 import { RateLimitMiddleware } from '../middleware/rate-limit-middleware';
+import { ConnectionPoolService, PooledRequest } from './connection-pool.service';
 
 export interface AntiDetectionConfig {
   // User agent configuration
@@ -127,6 +128,7 @@ export class AntiDetectionService {
   private headerRandomizer!: HeaderRandomizer;
   private circuitBreakers: Map<string, CircuitBreaker> = new Map();
   private rateLimitMiddleware!: RateLimitMiddleware;
+  private connectionPoolService!: ConnectionPoolService;
   private stats!: AntiDetectionStats;
   private startTime = Date.now();
 
@@ -168,12 +170,13 @@ export class AntiDetectionService {
     // Initialize components
     this.initializeComponents();
 
-    logger.info('AntiDetectionService: Initialized with advanced anti-detection measures', {
+    logger.info('AntiDetectionService: Initialized with advanced anti-detection measures and connection pooling', {
       config: this.config,
       components: {
         userAgents: this.userAgentManager.getTotalUserAgents(),
         platforms: Object.keys(this.config.platformSettings).length,
-        circuitBreakers: this.circuitBreakers.size
+        circuitBreakers: this.circuitBreakers.size,
+        connectionPooling: true
       }
     });
   }
@@ -193,7 +196,7 @@ export class AntiDetectionService {
       await this.applyRateLimiting(context);
 
       // Get current session and user agent
-      const { sessionInfo, cookieJar, userAgent } = await this.sessionManager.getCurrentSession(context.platform);
+      const { sessionInfo: _sessionInfo, cookieJar, userAgent } = await this.sessionManager.getCurrentSession(context.platform);
 
       // Generate randomized headers
       const headers = this.generateHeaders(userAgent, context, request.customHeaders);
@@ -219,9 +222,14 @@ export class AntiDetectionService {
   /**
    * Get comprehensive anti-detection statistics
    */
-  public getStats(): AntiDetectionStats {
+  public getStats(): AntiDetectionStats & {
+    connectionPool: ReturnType<ConnectionPoolService['getStats']>;
+  } {
     this.updateStats();
-    return { ...this.stats };
+    return { 
+      ...this.stats,
+      connectionPool: this.connectionPoolService.getStats()
+    };
   }
 
   /**
@@ -281,6 +289,16 @@ export class AntiDetectionService {
       issues.push('Low request success rate detected');
       recommendations.push('Increase delays between requests');
       componentHealth.timing = false;
+    }
+
+    // Check connection pool health
+    const poolHealth = this.connectionPoolService.getHealthStatus();
+    if (poolHealth.status === 'overloaded') {
+      issues.push('Connection pool is overloaded');
+      recommendations.push('Increase connection pool size or reduce request rate');
+    } else if (poolHealth.status === 'degraded') {
+      issues.push('Connection pool performance degraded');
+      recommendations.push('Monitor connection pool metrics and consider optimization');
     }
 
     // Determine overall health status
@@ -409,6 +427,27 @@ export class AntiDetectionService {
           maxRequests: this.config.platformSettings.yelp.maxRequestsPerMinute,
           windowMs: 60000
         }
+      }
+    });
+
+    // Initialize connection pool service
+    this.connectionPoolService = new ConnectionPoolService({
+      maxSockets: this.config.maxRequestsPerMinute * 2, // Allow more sockets than rate limit
+      maxFreeSockets: Math.floor(this.config.maxRequestsPerMinute / 2),
+      timeout: 30000,
+      keepAlive: true,
+      keepAliveMsecs: 30000,
+      maxRequests: this.config.maxRequestsPerMinute,
+      maxRequestsPerHost: Math.floor(this.config.maxRequestsPerMinute / 2),
+      cache: {
+        enabled: true,
+        ttl: 300, // 5 minutes cache for responses
+        maxSize: 500
+      },
+      retries: {
+        attempts: 2,
+        delay: this.config.baseDelay,
+        factor: 1.5
       }
     });
 
@@ -552,31 +591,81 @@ export class AntiDetectionService {
   }
 
   /**
-   * Simulate HTTP request (replace with actual implementation)
+   * Execute HTTP request using connection pool
    */
   private async simulateHttpRequest(
     request: ScrapingRequest,
     headers: RandomizedHeaders,
     cookieJar: CookieJar
   ): Promise<ScrapingResponse> {
-    // Simulate request execution
-    await this.sleep(Math.random() * 2000 + 1000); // 1-3 seconds
+    try {
+      // Create cache key for GET requests
+      const cacheKey = request.url.includes('?') || request.customHeaders ? 
+        undefined : `scrape:${request.url}`;
 
-    // Simulate occasional failures
-    const successRate = 0.85; // 85% success rate
-    const isSuccess = Math.random() < successRate;
+      // Prepare pooled request
+      const pooledRequest: PooledRequest = {
+        url: request.url,
+        method: 'GET',
+        headers: {
+          ...headers,
+          ...(request.customHeaders || {})
+        },
+        timeout: request.timeout || this.config.baseDelay * 3,
+        cookieJar,
+        cacheKey,
+        priority: this.getPriorityFromContext(request.context)
+      };
 
-    if (isSuccess) {
+      // Execute request through connection pool
+      const pooledResponse = await this.connectionPoolService.request(pooledRequest);
+
+      // Extract cookies from response headers
+      const cookies: string[] = [];
+      const setCookieHeader = pooledResponse.headers['set-cookie'];
+      if (setCookieHeader) {
+        if (Array.isArray(setCookieHeader)) {
+          cookies.push(...setCookieHeader);
+        } else {
+          cookies.push(setCookieHeader);
+        }
+      }
+
       return {
         success: true,
-        data: '<html>Mock response data</html>',
-        headers: { 'content-type': 'text/html' },
-        cookies: ['session=abc123'],
-        statusCode: 200,
-        responseTime: Math.random() * 3000 + 1000
+        data: pooledResponse.data,
+        headers: pooledResponse.headers,
+        cookies,
+        statusCode: pooledResponse.status,
+        responseTime: pooledResponse.responseTime
       };
+
+    } catch (error) {
+      // Handle connection pool errors
+      const errorMessage = error instanceof Error ? error.message : String(error);
+      
+      if (errorMessage.includes('timeout')) {
+        throw new Error('Request timeout');
+      } else if (errorMessage.includes('ECONNREFUSED') || errorMessage.includes('ENOTFOUND')) {
+        throw new Error('Network error');
+      } else if (errorMessage.includes('429') || errorMessage.includes('rate limit')) {
+        throw new Error('Rate limit exceeded');
+      } else {
+        throw new Error(`Request failed: ${errorMessage}`);
+      }
+    }
+  }
+
+  /**
+   * Get priority from scraping context
+   */
+  private getPriorityFromContext(context: ScrapingContext): 'low' | 'medium' | 'high' {
+    if (context.priority === 'high' || context.isHealthcare) {
+      return 'high';
+    } else if (context.operation === 'detail' || context.priority === 'medium') {
+      return 'medium';
     } else {
-      throw new Error('Simulated request failure');
+      return 'low';
     }
   }
 
@@ -759,12 +848,29 @@ export class AntiDetectionService {
   }
 
   /**
+   * Clear connection pool cache
+   */
+  public clearCache(): void {
+    this.connectionPoolService.clearCache();
+    logger.info('AntiDetectionService: Connection pool cache cleared');
+  }
+
+  /**
+   * Get connection pool health status
+   */
+  public getConnectionPoolHealth(): ReturnType<typeof this.connectionPoolService.getHealthStatus> {
+    return this.connectionPoolService.getHealthStatus();
+  }
+
+  /**
    * Cleanup resources
    */
   public destroy(): void {
     for (const circuitBreaker of this.circuitBreakers.values()) {
       circuitBreaker.destroy();
     }
+    
+    this.connectionPoolService.destroy();
     
     logger.info('AntiDetectionService: Destroyed and cleaned up resources');
   }

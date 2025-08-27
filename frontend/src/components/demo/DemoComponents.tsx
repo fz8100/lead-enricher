@@ -3,7 +3,7 @@
  * Simplified components to test the healthcare UI system
  */
 
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { 
   CheckCircle2, 
   AlertTriangle, 

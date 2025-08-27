@@ -6,7 +6,10 @@
 import winston from 'winston';
 import path from 'path';
 import crypto from 'crypto';
+import { Request, Response, NextFunction } from 'express';
 import { productionLoggerConfig, auditLogger, complianceLogger, securityLogger, performanceLogger } from '../logging/production.config';
+// Import types to ensure global Express augmentation is loaded
+import '../types/index';
 
 // Define enhanced log levels for healthcare compliance
 const logLevels = {
@@ -498,7 +501,7 @@ export type { HealthcareDataType };
 
 // Enhanced request logging middleware helper
 export const createRequestLogger = () => {
-  return (req: any, res: any, next: any) => {
+  return (req: Request, res: Response, next: NextFunction) => {
     const correlationId = generateCorrelationId();
     req.correlationId = correlationId;
     

@@ -348,7 +348,7 @@ export function generateNameVariations(businessName: string): string[] {
   }
   
   // Add version with common name variations
-  let nameWithVariations = businessName;
+  const nameWithVariations = businessName;
   Object.entries(NAME_VARIATIONS).forEach(([fullName, nicknames]) => {
     nicknames.forEach(nickname => {
       if (nameWithVariations.includes(nickname)) {

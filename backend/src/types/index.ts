@@ -3,6 +3,9 @@
  * Comprehensive types for the Lead Enricher system
  */
 
+/// <reference types="express" />
+/// <reference types="multer" />
+
 // Apollo CSV Data Structure (exact field names from Apollo.io export)
 export interface ApolloLeadData {
   industry?: string;                          // "medical practice", "hospital & health care"
@@ -298,6 +301,16 @@ export interface ApiError {
   code?: string;
   details?: unknown;
   requestId?: string;
+}
+
+// Extend Express Request interface
+declare global {
+  namespace Express {
+    interface Request {
+      correlationId?: string;
+      user?: any;
+    }
+  }
 }
 
 // Export CSV types

@@ -44,7 +44,8 @@ export const errorHandler = (
   err: Error,
   req: Request,
   res: Response,
-  next: NextFunction
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  _next: NextFunction
 ): void => {
   // Generate unique request ID for tracking
   const requestId = `${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;

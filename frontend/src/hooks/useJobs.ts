@@ -12,7 +12,7 @@ export function useJobs() {
   return useQuery({
     queryKey: QUERY_KEYS.jobs,
     queryFn: async () => {
-      const response = await api.jobs.getAll();
+      const response = await api.jobs.getJobs();
       if (!response.success) {
         throw new Error(response.error || 'Failed to fetch jobs');
       }
@@ -33,7 +33,7 @@ export function useJob(id: string) {
   return useQuery({
     queryKey: QUERY_KEYS.job(id),
     queryFn: async () => {
-      const response = await api.jobs.getById(id);
+      const response = await api.jobs.getJobDetails(parseInt(id));
       if (!response.success) {
         throw new Error(response.error || 'Failed to fetch job');
       }
@@ -52,11 +52,11 @@ export function useJobLeads(jobId: string) {
   return useQuery({
     queryKey: QUERY_KEYS.leads(jobId),
     queryFn: async () => {
-      const response = await api.leads.getByJobId(jobId);
+      const response = await api.jobs.getJobDetails(parseInt(jobId));
       if (!response.success) {
         throw new Error(response.error || 'Failed to fetch leads');
       }
-      return response.data;
+      return response.data.leads || [];
     },
     enabled: !!jobId,
   });
@@ -66,7 +66,7 @@ export function useCreateJob() {
   const queryClient = useQueryClient();
   
   return useMutation({
-    mutationFn: (data: UploadFormData) => api.jobs.create(data),
+    mutationFn: (data: UploadFormData) => api.jobs.createJob(data.file),
     onSuccess: (response) => {
       if (response.success) {
         // Invalidate jobs list to refetch
@@ -86,7 +86,7 @@ export function usePauseJob() {
   const queryClient = useQueryClient();
   
   return useMutation({
-    mutationFn: (id: string) => api.jobs.pause(id),
+    mutationFn: (id: string) => api.jobs.pauseJob(parseInt(id)),
     onSuccess: (response, id) => {
       if (response.success) {
         // Update the job in cache
@@ -106,7 +106,7 @@ export function useResumeJob() {
   const queryClient = useQueryClient();
   
   return useMutation({
-    mutationFn: (id: string) => api.jobs.resume(id),
+    mutationFn: (id: string) => api.jobs.resumeJob(parseInt(id)),
     onSuccess: (response, id) => {
       if (response.success) {
         // Update the job in cache
@@ -126,7 +126,7 @@ export function useCancelJob() {
   const queryClient = useQueryClient();
   
   return useMutation({
-    mutationFn: (id: string) => api.jobs.cancel(id),
+    mutationFn: (id: string) => api.jobs.deleteJob(parseInt(id)),
     onSuccess: (response, id) => {
       if (response.success) {
         // Update the job in cache
@@ -146,7 +146,7 @@ export function useDeleteJob() {
   const queryClient = useQueryClient();
   
   return useMutation({
-    mutationFn: (id: string) => api.jobs.delete(id),
+    mutationFn: (id: string) => api.jobs.deleteJob(parseInt(id)),
     onSuccess: (_, id) => {
       // Remove job from cache
       queryClient.removeQueries({ queryKey: QUERY_KEYS.job(id) });
@@ -161,7 +161,7 @@ export function useDeleteJob() {
 export function useExportCsv() {
   return useMutation({
     mutationFn: async (jobId: string) => {
-      const blob = await api.leads.exportCsv(jobId);
+      const blob = await api.jobs.exportJob(parseInt(jobId));
       
       // Create download link
       const url = URL.createObjectURL(blob);
@@ -176,4 +176,48 @@ export function useExportCsv() {
       return blob;
     },
   });
+}
+
+// Additional hooks referenced in other files
+export function useJobDetails(jobId: string) {
+  return useJob(jobId);
+}
+
+export function useJobProgress(jobId: string) {
+  return useQuery({
+    queryKey: [...QUERY_KEYS.job(jobId), 'progress'],
+    queryFn: async () => {
+      const response = await api.jobs.getJobProgress(parseInt(jobId));
+      if (!response.success) {
+        throw new Error(response.error || 'Failed to fetch job progress');
+      }
+      return response.data;
+    },
+    enabled: !!jobId,
+    refetchInterval: 2000, // Refresh progress every 2 seconds
+  });
+}
+
+export function useJobControl(jobId: string) {
+  const pauseJob = usePauseJob();
+  const resumeJob = useResumeJob();
+  const deleteJob = useDeleteJob();
+
+  return {
+    pause: () => pauseJob.mutate(jobId),
+    resume: () => resumeJob.mutate(jobId),
+    delete: () => deleteJob.mutate(jobId),
+    isPausing: pauseJob.isPending,
+    isResuming: resumeJob.isPending,
+    isDeleting: deleteJob.isPending,
+  };
+}
+
+export function useJobExport(jobId: string) {
+  const exportCsv = useExportCsv();
+
+  return {
+    export: () => exportCsv.mutate(jobId),
+    isExporting: exportCsv.isPending,
+  };
 }

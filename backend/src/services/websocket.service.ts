@@ -140,8 +140,74 @@ export class WebSocketService {
       stage: progress.stage,
       processedCount: progress.processedCount,
       totalCount: progress.totalCount,
+      processingRate: progress.processingRate,
+      estimatedTimeRemaining: progress.estimatedTimeRemaining,
       subscriberCount: this.getSubscriberCount(jobId)
     });
+  }
+
+  /**
+   * Send detailed stage progress with sub-steps
+   */
+  public sendDetailedProgress(
+    jobId: number, 
+    stage: WorkflowStage, 
+    subStage: string,
+    progress: {
+      current: number;
+      total: number;
+      details?: any;
+      metrics?: any;
+    }
+  ): void {
+    const event = {
+      type: 'detailed_progress',
+      jobId,
+      stage,
+      subStage,
+      current: progress.current,
+      total: progress.total,
+      percentage: progress.total > 0 ? Math.round((progress.current / progress.total) * 100) : 0,
+      details: progress.details,
+      metrics: progress.metrics,
+      timestamp: new Date()
+    };
+
+    this.io.to(`job_${jobId}`).emit('detailed_progress', event);
+    
+    logger.debug('Detailed progress sent', {
+      jobId,
+      stage,
+      subStage,
+      percentage: event.percentage,
+      subscriberCount: this.getSubscriberCount(jobId)
+    });
+  }
+
+  /**
+   * Send live processing metrics
+   */
+  public sendProcessingMetrics(jobId: number, metrics: {
+    currentRate: number;
+    projectedHourlyRate: number;
+    efficiency: number;
+    memoryUsage: NodeJS.MemoryUsage;
+    queueDepth?: number;
+    errorRate?: number;
+    successRate?: number;
+  }): void {
+    const event = {
+      type: 'processing_metrics',
+      jobId,
+      metrics: {
+        ...metrics,
+        memoryUsageMB: Math.round(metrics.memoryUsage.heapUsed / 1024 / 1024),
+        heapUsedMB: Math.round(metrics.memoryUsage.heapUsed / 1024 / 1024),
+        timestamp: new Date()
+      }
+    };
+
+    this.io.to(`job_${jobId}`).emit('processing_metrics', event);
   }
 
   public sendErrorNotification(jobId: number, error: ProcessingError): void {
@@ -233,6 +299,86 @@ export class WebSocketService {
     }));
   }
 
+  /**
+   * Send enrichment discovery notification
+   */
+  public sendEnrichmentDiscovered(jobId: number, leadId: number, platform: string, data: {
+    businessName?: string;
+    rating?: number;
+    reviewCount?: number;
+    confidence?: number;
+  }): void {
+    const event = {
+      type: 'enrichment_discovered',
+      jobId,
+      leadId,
+      platform,
+      data: {
+        ...data,
+        timestamp: new Date()
+      }
+    };
+
+    this.io.to(`job_${jobId}`).emit('enrichment_discovered', event);
+    
+    logger.debug('Enrichment discovery notification sent', {
+      jobId,
+      leadId,
+      platform,
+      businessName: data.businessName,
+      confidence: data.confidence
+    });
+  }
+
+  /**
+   * Send match validation update
+   */
+  public sendMatchValidation(jobId: number, leadId: number, validation: {
+    totalConfidence: number;
+    phoneMatchScore?: number;
+    nameMatchScore?: number;
+    addressMatchScore?: number;
+    requiresManualReview: boolean;
+    confidenceLevel: 'high' | 'medium' | 'low' | 'manual_review';
+  }): void {
+    const event = {
+      type: 'match_validation',
+      jobId,
+      leadId,
+      validation: {
+        ...validation,
+        timestamp: new Date()
+      }
+    };
+
+    this.io.to(`job_${jobId}`).emit('match_validation', event);
+  }
+
+  /**
+   * Send real-time statistics update
+   */
+  public sendStatisticsUpdate(jobId: number, stats: {
+    totalProcessed: number;
+    googleMatches: number;
+    yelpMatches: number;
+    highConfidenceMatches: number;
+    manualReviewRequired: number;
+    averageConfidence: number;
+    processingRate: number;
+    estimatedCompletion: Date;
+  }): void {
+    const event = {
+      type: 'statistics_update',
+      jobId,
+      stats: {
+        ...stats,
+        timestamp: new Date()
+      }
+    };
+
+    this.io.to(`job_${jobId}`).emit('statistics_update', event);
+  }
+
   // Batch progress updates (for performance)
   public sendBatchProgressUpdate(updates: { jobId: number; progress: ProgressEvent }[]): void {
     const batchedByJob = new Map<number, ProgressEvent[]>();
@@ -247,6 +393,37 @@ export class WebSocketService {
     for (const [jobId, progressList] of batchedByJob) {
       const latestProgress = progressList[progressList.length - 1]; // Send only the latest
       this.sendProgressUpdate(jobId, latestProgress);
+    }
+  }
+
+  /**
+   * Send throttled updates to prevent overwhelming the client
+   */
+  private progressUpdateThrottle = new Map<number, { lastUpdate: number; pendingUpdate?: ProgressEvent }>();
+
+  public sendThrottledProgressUpdate(jobId: number, progress: ProgressEvent, throttleMs: number = 500): void {
+    const now = Date.now();
+    const throttleInfo = this.progressUpdateThrottle.get(jobId);
+
+    if (!throttleInfo || now - throttleInfo.lastUpdate >= throttleMs) {
+      // Send immediately
+      this.sendProgressUpdate(jobId, progress);
+      this.progressUpdateThrottle.set(jobId, { lastUpdate: now });
+    } else {
+      // Store pending update
+      this.progressUpdateThrottle.set(jobId, {
+        ...throttleInfo,
+        pendingUpdate: progress
+      });
+
+      // Schedule delayed send
+      setTimeout(() => {
+        const currentThrottle = this.progressUpdateThrottle.get(jobId);
+        if (currentThrottle?.pendingUpdate) {
+          this.sendProgressUpdate(jobId, currentThrottle.pendingUpdate);
+          this.progressUpdateThrottle.set(jobId, { lastUpdate: Date.now() });
+        }
+      }, throttleMs - (now - throttleInfo.lastUpdate));
     }
   }
 

@@ -30,7 +30,7 @@ class MetricsCollector {
   private responseTimeStats: Map<string, ResponseTimeStats> = new Map();
   private requestCounts: Map<string, number> = new Map();
   private errorCounts: Map<string, number> = new Map();
-  private metricsResetInterval?: NodeJS.Timeout;
+  private metricsResetInterval?: ReturnType<typeof setInterval>;
 
   constructor() {
     // Reset metrics every hour
@@ -157,7 +157,8 @@ export const metricsMiddleware = (req: Request, res: Response, next: NextFunctio
 
   // Capture original end method
   const originalEnd = res.end;
-  res.end = function(this: Response, chunk?: any, encoding?: BufferEncoding | (() => void), cb?: () => void): Response {
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars, @typescript-eslint/no-explicit-any
+  res.end = function(this: Response, _chunk?: any, _encoding?: string | (() => void), _cb?: () => void): Response {
     const duration = Date.now() - startTime;
     
     const metrics: RequestMetrics = {
@@ -174,7 +175,7 @@ export const metricsMiddleware = (req: Request, res: Response, next: NextFunctio
     metricsCollector.recordRequest(metrics);
 
     // Call original end method
-    return (originalEnd as any).apply(this, arguments);
+    return originalEnd.apply(this, arguments as unknown as Parameters<typeof originalEnd>);
   };
 
   next();

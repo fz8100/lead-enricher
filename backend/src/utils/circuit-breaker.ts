@@ -41,7 +41,7 @@ export class CircuitBreaker {
   private state: CircuitBreakerState = 'CLOSED';
   private stats: CircuitBreakerStats;
   private failures: Array<{ time: number; type: FailureType }> = [];
-  private healthCheckTimer: NodeJS.Timeout | null = null;
+  private healthCheckTimer: ReturnType<typeof setInterval> | null = null;
   private readonly startTime = Date.now();
 
   constructor(
@@ -306,7 +306,7 @@ export class CircuitBreaker {
   /**
    * Handle successful execution
    */
-  private onSuccess(executionTime: number): void {
+  private onSuccess(_executionTime: number): void {
     this.stats.successfulRequests++;
     this.stats.lastSuccessTime = Date.now();
     this.stats.consecutiveFailures = 0;
@@ -331,7 +331,7 @@ export class CircuitBreaker {
   /**
    * Handle failed execution
    */
-  private onFailure(failureType: FailureType, executionTime: number): void {
+  private onFailure(failureType: FailureType, _executionTime: number): void {
     this.stats.failedRequests++;
     this.stats.lastFailureTime = Date.now();
     this.stats.consecutiveFailures++;

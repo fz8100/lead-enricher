@@ -148,6 +148,9 @@ export interface ConfidenceConfig {
     healthcareSpecificMatch: number; // Bonus for healthcare-specific patterns
     exactPhoneAndName: number;   // Bonus for exact phone and name match
     websiteConsistency: number;  // Bonus for consistent website data
+    doctorNameMatch: number;     // Bonus for doctor name matches
+    specialtyAlignment: number;  // Bonus for specialty matches
+    medicalTitleMatch: number;   // Bonus for medical title matches
   };
 }
 
@@ -190,6 +193,27 @@ export interface MatchingContext {
     address?: string;
     website?: string;
     categories?: string[];
+  };
+  // Additional data sources for enhanced matching
+  leadData?: {
+    domain?: string;
+    websiteLocation?: any;
+  };
+  enrichmentData?: {
+    platform: string;
+    phoneNumber?: string;
+    website?: string;
+    address?: string;
+  }[];
+  googleResult?: {
+    phoneNumber?: string;
+    website?: string;
+    address?: string;
+  };
+  yelpResult?: {
+    phoneNumber?: string;
+    website?: string;
+    address?: string;
   };
   startTime: number;            // Processing start timestamp
 }

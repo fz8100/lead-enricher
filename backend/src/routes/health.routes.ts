@@ -6,17 +6,18 @@
 import { Router, Request, Response } from 'express';
 import { PrismaClient } from '@prisma/client';
 import { logger } from '../utils/logger';
-import { monitoringService } from '../services/monitoring.service';
+// import { monitoringService } from '../services/monitoring.service';
 import { getMetricsSummary } from '../middleware/metrics.middleware';
 import os from 'os';
-import fs from 'fs';
-import { promisify } from 'util';
+// import fs from 'fs';
+// import { promisify } from 'util';
 
 const router = Router();
 const prisma = new PrismaClient();
-const stat = promisify(fs.stat);
-const readFile = promisify(fs.readFile);
+// const stat = promisify(fs.stat);
+// const readFile = promisify(fs.readFile);
 
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
 interface HealthCheckEndpoints {
   '/health/api': ApiHealthStatus;
   '/health/database': DatabaseHealthStatus;
@@ -57,6 +58,7 @@ interface DatabaseHealthStatus {
     size: string;
     freeSpace: string;
   };
+  metadata?: Record<string, any>;
 }
 
 interface ScrapingServicesHealth {
@@ -88,6 +90,11 @@ interface SystemResourceHealth {
     free: number;
     total: number;
     percentage: number;
+    heap?: {
+      used: number;
+      total: number;
+      external: number;
+    };
   };
   disk: {
     usage: number;
@@ -219,8 +226,10 @@ router.get('/health/database', async (req: Request, res: Response) => {
       diskUsage: {
         size: '2.5 GB',
         freeSpace: '47.5 GB'
-      }
-    };
+      },
+      // Include job count as metadata
+      metadata: { jobCount }
+    } as DatabaseHealthStatus;
 
     res.status(200).json(healthStatus);
   } catch (error) {
@@ -333,7 +342,12 @@ router.get('/health/system', async (req: Request, res: Response) => {
         usage: memoryUsed,
         free: memoryFree,
         total: memoryTotal,
-        percentage: Math.round(memoryPercentage * 100)
+        percentage: Math.round(memoryPercentage * 100),
+        heap: {
+          used: memoryUsage.heapUsed,
+          total: memoryUsage.heapTotal,
+          external: memoryUsage.external
+        }
       },
       disk: {
         usage: diskUsed,
@@ -552,7 +566,12 @@ async function getSystemHealth(): Promise<SystemResourceHealth> {
       usage: memoryUsed,
       free: memoryFree,
       total: memoryTotal,
-      percentage: Math.round(memoryPercentage * 100)
+      percentage: Math.round(memoryPercentage * 100),
+      heap: {
+        used: memoryUsage.heapUsed,
+        total: memoryUsage.heapTotal,
+        external: memoryUsage.external
+      }
     },
     disk: {
       usage: 60 * 1024 * 1024 * 1024,

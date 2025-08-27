@@ -218,7 +218,7 @@ export class NameMatchingService {
       }
     }
     
-    // Component-based matching
+    // Component-based matching with enhanced analysis
     const componentResults = await this.analyzeNameComponents(apolloName, listingName, context);
     components.doctorName = componentResults.doctorName;
     components.practiceType = componentResults.practiceType;
@@ -226,27 +226,45 @@ export class NameMatchingService {
     components.locationName = componentResults.locationName;
     components.specialtyMatch = componentResults.specialtyMatch;
     
-    // Calculate score based on similarity and components
+    // Enhanced scoring algorithm with healthcare context
     if (bestSimilarity >= this.fuzzyThreshold) {
       bestScore = Math.round(this.maxScore * bestSimilarity);
       flags.push('high_fuzzy_match');
     } else if (bestSimilarity >= 0.6) {
-      bestScore = Math.round((this.maxScore * 0.6) * bestSimilarity);
+      bestScore = Math.round((this.maxScore * 0.7) * bestSimilarity); // Increased from 0.6
       flags.push('medium_fuzzy_match');
-    } else if (bestSimilarity >= 0.4) {
-      bestScore = Math.round((this.maxScore * 0.3) * bestSimilarity);
+    } else if (bestSimilarity >= 0.45) { // Lowered threshold from 0.4
+      bestScore = Math.round((this.maxScore * 0.4) * bestSimilarity); // Increased from 0.3
       flags.push('low_fuzzy_match');
+    } else if (bestSimilarity >= 0.3) { // New tier for very low similarity
+      bestScore = Math.round((this.maxScore * 0.2) * bestSimilarity);
+      flags.push('very_low_fuzzy_match');
     } else {
       flags.push('poor_name_match');
     }
     
-    // Add component bonuses
+    // Enhanced component bonuses with healthcare focus
     let componentBonus = 0;
-    if (components.doctorName) componentBonus += 5;
-    if (components.practiceType) componentBonus += 3;
-    if (components.businessSuffix) componentBonus += 1;
-    if (components.locationName) componentBonus += 2;
-    if (components.specialtyMatch) componentBonus += 4;
+    if (components.doctorName) {
+      componentBonus += 8; // doctorNameBonus
+      flags.push('doctor_name_match');
+    }
+    if (components.practiceType) {
+      componentBonus += 4; // Increased from 3
+      flags.push('practice_type_match');
+    }
+    if (components.businessSuffix) {
+      componentBonus += 2; // Increased from 1
+      flags.push('business_suffix_match');
+    }
+    if (components.locationName) {
+      componentBonus += 3; // Increased from 2
+      flags.push('location_name_match');
+    }
+    if (components.specialtyMatch) {
+      componentBonus += 6; // specialtyBonus (increased from 4)
+      flags.push('specialty_match');
+    }
     
     bestScore += componentBonus;
     

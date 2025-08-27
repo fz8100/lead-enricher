@@ -8,7 +8,7 @@ import { db } from '../models/database';
 import { CSVParser } from '../utils/csvParser';
 import { JobProcessorService } from './job-processor.service';
 import { ExportService } from './export.service';
-import { Job, Lead, ApolloLeadData, JobStatus } from '../types';
+import { Job, ApolloLeadData, JobStatus } from '../types';
 import fs from 'fs/promises';
 
 export class JobService {

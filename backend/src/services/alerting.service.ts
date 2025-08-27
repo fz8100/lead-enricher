@@ -410,7 +410,7 @@ class AlertingService extends EventEmitter {
     });
   }
 
-  private async sendSlackAlert(alert: Alert, channel: AlertChannel): Promise<void> {
+  private async sendSlackAlert(alert: Alert, _channel: AlertChannel): Promise<void> {
     // Slack implementation would go here
     logger.info('Would send Slack alert', { alert });
   }

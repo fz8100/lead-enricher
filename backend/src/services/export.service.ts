@@ -9,7 +9,8 @@ import { db } from '../models/database';
 import { 
   EnrichedExportData, 
   ExportConfiguration, 
-  ExportColumn 
+  ExportColumn,
+  ExportStats
 } from '../types/workflow.types';
 import { ApolloLeadData } from '../types';
 
@@ -22,23 +23,30 @@ export class ExportService {
   };
 
   /**
-   * Export enriched job results as CSV
+   * Export enriched job results as CSV with enhanced performance and error handling
    */
   public async exportJobResults(
     jobId: number, 
-    config: Partial<ExportConfiguration> = {}
+    config: Partial<ExportConfiguration> = {},
+    onProgress?: (processed: number, total: number) => void
   ): Promise<{
     csvContent: string;
     filename: string;
     totalRecords: number;
     enrichedRecords: number;
+    exportStats: ExportStats;
   }> {
     const exportConfig = { ...this.defaultConfig, ...config };
+    const startTime = Date.now();
     
-    logger.info('Starting job export', { jobId, config: exportConfig });
+    logger.info('Starting job export with enhanced processing', { 
+      jobId, 
+      config: exportConfig,
+      timestamp: new Date().toISOString()
+    });
 
     try {
-      // Get job details
+      // Get job details with optimized query
       const job = await db.job.findUnique({
         where: { id: jobId },
         include: {
@@ -55,51 +63,158 @@ export class ExportService {
         throw new Error(`Job ${jobId} not found`);
       }
 
-      // Transform leads to export format
-      const exportData = await this.transformLeadsToExportFormat(job.leads, exportConfig);
+      logger.info('Job data retrieved', {
+        jobId,
+        totalLeads: job.leads.length,
+        enrichmentCount: job.leads.reduce((sum, lead) => sum + lead.enrichments.length, 0)
+      });
 
-      // Generate CSV content
-      const csvContent = this.generateCSV(exportData, exportConfig);
+      // Validate export requirements
+      if (job.leads.length === 0) {
+        throw new Error('No leads found for export');
+      }
 
-      // Generate filename
+      if (job.leads.length > 100000) {
+        logger.warn('Large export detected - consider streaming export for better performance', {
+          jobId,
+          leadCount: job.leads.length
+        });
+      }
+
+      // Transform leads to export format with progress tracking
+      const exportData = await this.transformLeadsToExportFormat(
+        job.leads, 
+        exportConfig,
+        onProgress
+      );
+
+      // Generate CSV content with memory optimization
+      const csvContent = await this.generateCSVWithOptimization(exportData, exportConfig);
+
+      // Generate filename with enhanced metadata
       const timestamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
-      const filename = `enriched-leads-${job.id}-${timestamp}.csv`;
+      const jobStatus = job.status.toLowerCase();
+      const filename = `enriched-leads-${job.id}-${jobStatus}-${timestamp}.csv`;
 
-      const stats = {
+      // Calculate detailed statistics
+      const exportStats = this.calculateExportStatistics(exportData, job.leads);
+      const processingTime = Date.now() - startTime;
+
+      const result = {
         csvContent,
         filename,
         totalRecords: job.leads.length,
-        enrichedRecords: job.leads.filter(lead => lead.enrichments.length > 0).length
+        enrichedRecords: job.leads.filter(lead => lead.enrichments.length > 0).length,
+        exportStats: {
+          ...exportStats,
+          processingTimeMs: processingTime,
+          csvSizeBytes: csvContent.length,
+          csvSizeMB: Math.round(csvContent.length / 1024 / 1024 * 100) / 100
+        }
       };
 
-      logger.info('Job export completed', {
+      logger.info('Job export completed successfully', {
         jobId,
-        totalRecords: stats.totalRecords,
-        enrichedRecords: stats.enrichedRecords,
-        csvSize: csvContent.length
+        totalRecords: result.totalRecords,
+        enrichedRecords: result.enrichedRecords,
+        csvSizeMB: result.exportStats.csvSizeMB,
+        processingTimeMs: processingTime,
+        successRate: Math.round((result.enrichedRecords / result.totalRecords) * 100)
       });
 
-      return stats;
+      return result;
 
     } catch (error) {
+      const processingTime = Date.now() - startTime;
       logger.error('Job export failed', {
         jobId,
-        error: error instanceof Error ? error.message : 'Unknown error'
+        processingTimeMs: processingTime,
+        error: error instanceof Error ? error.message : 'Unknown error',
+        stack: error instanceof Error ? error.stack : undefined
       });
       throw error;
     }
   }
 
   /**
-   * Transform database leads to export format
+   * Streaming export for large datasets
+   */
+  public async *streamJobResults(
+    jobId: number,
+    config: Partial<ExportConfiguration> = {},
+    batchSize: number = 1000
+  ): AsyncGenerator<{ chunk: string; progress: { processed: number; total: number } }> {
+    const exportConfig = { ...this.defaultConfig, ...config };
+    
+    logger.info('Starting streaming job export', { jobId, batchSize });
+
+    // Get total count first
+    const totalCount = await db.lead.count({ where: { jobId } });
+    
+    if (totalCount === 0) {
+      throw new Error('No leads found for export');
+    }
+
+    let processed = 0;
+    let isFirstChunk = true;
+
+    while (processed < totalCount) {
+      const leads = await db.lead.findMany({
+        where: { jobId },
+        include: {
+          enrichments: true,
+          matchValidations: { take: 1, orderBy: { createdAt: 'desc' } }
+        },
+        skip: processed,
+        take: batchSize,
+        orderBy: { id: 'asc' }
+      });
+
+      if (leads.length === 0) break;
+
+      const exportData = await this.transformLeadsToExportFormat(leads, exportConfig);
+      
+      // Generate CSV chunk
+      let csvChunk: string;
+      
+      if (isFirstChunk) {
+        // Include headers in first chunk
+        csvChunk = this.generateCSV(exportData, exportConfig);
+        isFirstChunk = false;
+      } else {
+        // Generate data rows only (no headers)
+        const dataRows = Papa.unparse(exportData, {
+          header: false,
+          skipEmptyLines: false
+        });
+        csvChunk = dataRows;
+      }
+
+      processed += leads.length;
+
+      yield {
+        chunk: csvChunk,
+        progress: { processed, total: totalCount }
+      };
+    }
+
+    logger.info('Streaming export completed', { jobId, totalProcessed: processed });
+  }
+
+  /**
+   * Transform database leads to export format with progress tracking
    */
   private async transformLeadsToExportFormat(
     leads: any[],
-    config: ExportConfiguration
+    config: ExportConfiguration,
+    onProgress?: (processed: number, total: number) => void
   ): Promise<EnrichedExportData[]> {
     const exportData: EnrichedExportData[] = [];
+    const total = leads.length;
 
-    for (const lead of leads) {
+    for (let i = 0; i < leads.length; i++) {
+      const lead = leads[i];
+      
       try {
         // Start with original Apollo data
         const originalData: ApolloLeadData = lead.originalData 
@@ -124,6 +239,11 @@ export class ExportService {
 
         exportData.push(exportRecord);
 
+        // Progress callback
+        if (onProgress && (i + 1) % 100 === 0) {
+          onProgress(i + 1, total);
+        }
+
       } catch (error) {
         logger.error('Failed to transform lead to export format', {
           leadId: lead.id,
@@ -136,6 +256,11 @@ export class ExportService {
           processing_status: 'ERROR'
         });
       }
+    }
+
+    // Final progress callback
+    if (onProgress) {
+      onProgress(total, total);
     }
 
     return exportData;
@@ -266,6 +391,74 @@ export class ExportService {
   }
 
   /**
+   * Generate CSV content from export data with memory optimization
+   */
+  private async generateCSVWithOptimization(data: EnrichedExportData[], config: ExportConfiguration): Promise<string> {
+    if (data.length === 0) {
+      return '';
+    }
+
+    logger.debug('Starting CSV generation with optimization', {
+      recordCount: data.length,
+      memoryBefore: Math.round(process.memoryUsage().heapUsed / 1024 / 1024)
+    });
+
+    // For large datasets, process in chunks to avoid memory issues
+    if (data.length > 10000) {
+      return this.generateLargeCSV(data, config);
+    }
+
+    return this.generateCSV(data, config);
+  }
+
+  /**
+   * Generate CSV for large datasets using streaming approach
+   */
+  private generateLargeCSV(data: EnrichedExportData[], config: ExportConfiguration): string {
+    logger.info('Generating large CSV with streaming approach', { recordCount: data.length });
+
+    const columnOrder = this.getColumnOrder(config);
+    const chunks: string[] = [];
+    
+    // Generate headers
+    const headers = Papa.unparse([columnOrder.reduce((acc, col) => ({ ...acc, [col]: col }), {})], {
+      header: true,
+      skipEmptyLines: false
+    }).split('\n')[0];
+    
+    chunks.push(headers);
+
+    // Process in chunks of 1000 records
+    const chunkSize = 1000;
+    for (let i = 0; i < data.length; i += chunkSize) {
+      const chunk = data.slice(i, i + chunkSize);
+      const orderedChunk = this.orderAndTransformData(chunk, columnOrder);
+      
+      const csvChunk = Papa.unparse(orderedChunk, {
+        header: false,
+        skipEmptyLines: false
+      });
+      
+      chunks.push(csvChunk);
+      
+      // Force garbage collection hint for large datasets
+      if (global.gc && i % 5000 === 0) {
+        global.gc();
+      }
+    }
+
+    const result = chunks.join('\n');
+    
+    logger.info('Large CSV generation completed', {
+      recordCount: data.length,
+      finalSize: Math.round(result.length / 1024 / 1024 * 100) / 100,
+      chunks: chunks.length - 1
+    });
+
+    return result;
+  }
+
+  /**
    * Generate CSV content from export data
    */
   private generateCSV(data: EnrichedExportData[], config: ExportConfiguration): string {
@@ -276,43 +469,8 @@ export class ExportService {
     // Define column order for better readability
     const columnOrder = this.getColumnOrder(config);
     
-    // Filter and order columns
-    const orderedData = data.map(record => {
-      const orderedRecord: any = {};
-      
-      for (const column of columnOrder) {
-        if (record.hasOwnProperty(column)) {
-          orderedRecord[column] = record[column as keyof EnrichedExportData];
-        }
-      }
-      
-      // Add any remaining columns not in predefined order
-      for (const [key, value] of Object.entries(record)) {
-        if (!columnOrder.includes(key)) {
-          orderedRecord[key] = value;
-        }
-      }
-      
-      return orderedRecord;
-    });
-
-    // Generate CSV using PapaParse
-    // Transform data before converting to CSV
-    const transformedData = orderedData.map(row => {
-      const transformedRow: Record<string, string> = {};
-      for (const [key, value] of Object.entries(row)) {
-        if (value === null || value === undefined) {
-          transformedRow[key] = '';
-        } else if (typeof value === 'boolean') {
-          transformedRow[key] = value.toString();
-        } else if (typeof value === 'string') {
-          transformedRow[key] = value.replace(/"/g, '""'); // Escape quotes
-        } else {
-          transformedRow[key] = String(value);
-        }
-      }
-      return transformedRow;
-    });
+    // Transform and order data
+    const transformedData = this.orderAndTransformData(data, columnOrder);
 
     const csv = Papa.unparse(transformedData, {
       header: true,
@@ -320,6 +478,158 @@ export class ExportService {
     });
 
     return csv;
+  }
+
+  /**
+   * Order and transform data for CSV generation
+   */
+  private orderAndTransformData(data: EnrichedExportData[], columnOrder: string[]): Record<string, string>[] {
+    return data.map(record => {
+      const orderedRecord: Record<string, string> = {};
+      
+      // Add columns in predefined order
+      for (const column of columnOrder) {
+        if (record.hasOwnProperty(column)) {
+          const value = record[column as keyof EnrichedExportData];
+          orderedRecord[column] = this.transformValueForCSV(value);
+        } else {
+          orderedRecord[column] = '';
+        }
+      }
+      
+      // Add any remaining columns not in predefined order
+      for (const [key, value] of Object.entries(record)) {
+        if (!columnOrder.includes(key)) {
+          orderedRecord[key] = this.transformValueForCSV(value);
+        }
+      }
+      
+      return orderedRecord;
+    });
+  }
+
+  /**
+   * Transform a value for CSV export
+   */
+  private transformValueForCSV(value: any): string {
+    if (value === null || value === undefined) {
+      return '';
+    } else if (typeof value === 'boolean') {
+      return value.toString();
+    } else if (typeof value === 'number') {
+      return value.toString();
+    } else if (typeof value === 'string') {
+      // Escape quotes and handle newlines
+      return value.replace(/"/g, '""').replace(/\r?\n/g, ' ');
+    } else if (typeof value === 'object') {
+      // Handle dates and objects
+      if (value instanceof Date) {
+        return value.toISOString();
+      }
+      return JSON.stringify(value).replace(/"/g, '""');
+    } else {
+      return String(value);
+    }
+  }
+
+  /**
+   * Calculate detailed export statistics
+   */
+  private calculateExportStatistics(exportData: EnrichedExportData[], originalLeads: any[]): ExportStats {
+    const stats = {
+      totalRecords: exportData.length,
+      enrichedRecords: 0,
+      googleEnrichments: 0,
+      yelpEnrichments: 0,
+      bothPlatforms: 0,
+      highConfidenceRecords: 0,
+      mediumConfidenceRecords: 0,
+      lowConfidenceRecords: 0,
+      requiresReviewRecords: 0,
+      errorRecords: 0,
+      averageConfidence: 0,
+      confidenceDistribution: {
+        '90-100': 0,
+        '80-89': 0,
+        '70-79': 0,
+        '60-69': 0,
+        '50-59': 0,
+        'below-50': 0
+      },
+      platformBreakdown: {
+        googleOnly: 0,
+        yelpOnly: 0,
+        bothPlatforms: 0,
+        noEnrichment: 0
+      }
+    };
+
+    let totalConfidence = 0;
+    let recordsWithConfidence = 0;
+
+    for (const record of exportData) {
+      // Check error status
+      if (record.processing_status === 'ERROR') {
+        stats.errorRecords++;
+        continue;
+      }
+
+      // Check enrichment status
+      const hasGoogle = !!(record.google_rating || record.google_business_name);
+      const hasYelp = !!(record.yelp_rating || record.yelp_business_name);
+
+      if (hasGoogle || hasYelp) {
+        stats.enrichedRecords++;
+
+        if (hasGoogle) stats.googleEnrichments++;
+        if (hasYelp) stats.yelpEnrichments++;
+        if (hasGoogle && hasYelp) {
+          stats.bothPlatforms++;
+          stats.platformBreakdown.bothPlatforms++;
+        } else if (hasGoogle) {
+          stats.platformBreakdown.googleOnly++;
+        } else if (hasYelp) {
+          stats.platformBreakdown.yelpOnly++;
+        }
+      } else {
+        stats.platformBreakdown.noEnrichment++;
+      }
+
+      // Check confidence scores
+      const confidence = record.overall_confidence_score;
+      if (typeof confidence === 'number') {
+        totalConfidence += confidence;
+        recordsWithConfidence++;
+
+        if (confidence >= 85) {
+          stats.highConfidenceRecords++;
+        } else if (confidence >= 70) {
+          stats.mediumConfidenceRecords++;
+        } else if (confidence >= 50) {
+          stats.lowConfidenceRecords++;
+        }
+
+        // Confidence distribution
+        if (confidence >= 90) stats.confidenceDistribution['90-100']++;
+        else if (confidence >= 80) stats.confidenceDistribution['80-89']++;
+        else if (confidence >= 70) stats.confidenceDistribution['70-79']++;
+        else if (confidence >= 60) stats.confidenceDistribution['60-69']++;
+        else if (confidence >= 50) stats.confidenceDistribution['50-59']++;
+        else stats.confidenceDistribution['below-50']++;
+      }
+
+      // Check manual review requirement
+      if (record.requires_manual_review === true) {
+        stats.requiresReviewRecords++;
+      }
+    }
+
+    // Calculate average confidence
+    stats.averageConfidence = recordsWithConfidence > 0 
+      ? Math.round(totalConfidence / recordsWithConfidence) 
+      : 0;
+
+    return stats;
   }
 
   /**

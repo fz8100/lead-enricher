@@ -6,6 +6,47 @@
 import winston from 'winston';
 import path from 'path';
 
+// Logging interfaces
+interface _LogEntry {
+  timestamp: string;
+  level: string;
+  service: string;
+  message: string;
+  environment?: string;
+  version?: string;
+  pid?: number;
+  hostname?: string;
+  correlationId?: string;
+  user?: {
+    id?: string;
+    email?: string;
+    ip?: string;
+  };
+  healthcare?: {
+    jobId?: number;
+    leadId?: string;
+    dataType: string;
+    complianceLevel: string;
+  };
+  [key: string]: unknown;
+}
+
+interface LogMeta {
+  correlationId?: string;
+  requestId?: string;
+  userId?: string;
+  userEmail?: string;
+  userIp?: string;
+  jobId?: number;
+  leadId?: string;
+  healthcareData?: {
+    type: string;
+    [key: string]: unknown;
+  };
+  complianceLevel?: string;
+  [key: string]: unknown;
+}
+
 // Custom log levels for healthcare compliance
 const customLevels = {
   levels: {
@@ -34,14 +75,14 @@ const structuredFormat = winston.format.combine(
   winston.format.timestamp({ format: 'YYYY-MM-DD HH:mm:ss.SSS' }),
   winston.format.errors({ stack: true }),
   winston.format.json(),
-  winston.format.printf((info) => {
-    const { timestamp, level, message, ...meta } = info;
+  winston.format.printf((info: winston.Logform.TransformableInfo) => {
+    const { timestamp, level, message, ...meta } = info as LogMeta & winston.Logform.TransformableInfo;
     
     // Structure log entry for healthcare compliance
-    const logEntry = {
-      timestamp,
+    const logEntry: _LogEntry = {
+      timestamp: timestamp as string,
       level: level.toUpperCase(),
-      message,
+      message: message as string,
       service: 'lead-enricher',
       environment: process.env.NODE_ENV || 'development',
       version: process.env.npm_package_version || '1.0.0',
@@ -52,12 +93,12 @@ const structuredFormat = winston.format.combine(
 
     // Add correlation ID if available
     if (meta.correlationId || meta.requestId) {
-      (logEntry as any).correlationId = meta.correlationId || meta.requestId;
+      logEntry.correlationId = meta.correlationId || meta.requestId;
     }
 
     // Add user context for audit logs
     if (meta.userId || meta.userEmail) {
-      (logEntry as any).user = {
+      logEntry.user = {
         id: meta.userId,
         email: meta.userEmail,
         ip: meta.userIp
@@ -66,10 +107,10 @@ const structuredFormat = winston.format.combine(
 
     // Add healthcare-specific context
     if (meta.jobId || meta.leadId || meta.healthcareData) {
-      (logEntry as any).healthcare = {
+      logEntry.healthcare = {
         jobId: meta.jobId,
         leadId: meta.leadId,
-        dataType: (meta.healthcareData as any)?.type || 'unknown',
+        dataType: meta.healthcareData?.type || 'unknown',
         complianceLevel: meta.complianceLevel || 'standard'
       };
     }

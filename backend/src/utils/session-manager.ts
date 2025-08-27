@@ -455,7 +455,7 @@ export class SessionManager {
     // In a production environment, you might want to save to database or file
     // For now, we'll just log the cookies
     try {
-      const store = cookieJar.store as any;
+      const store = cookieJar.store as { getAllCookies?: () => Promise<unknown[]> };
       if (store && store.getAllCookies) {
         const cookies = await store.getAllCookies();
         logger.debug('SessionManager: Persisted session cookies', {

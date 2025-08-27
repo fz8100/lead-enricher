@@ -101,18 +101,14 @@ export function validateEnvironment(): void {
   // Handle validation results
   if (errors.length > 0) {
     logger.error('Environment validation failed', { errors });
-    console.error('\n❌ Environment validation failed:');
-    errors.forEach(error => console.error(`  - ${error}`));
-    console.error('\nPlease check your .env file or environment variables.\n');
+    logger.error('Environment validation failed with errors:', errors.join(', '));
     process.exit(1);
   }
 
   if (warnings.length > 0) {
     logger.warn('Environment validation warnings', { warnings });
     if (process.env.NODE_ENV === 'development') {
-      console.warn('\n⚠️  Environment warnings:');
-      warnings.forEach(warning => console.warn(`  - ${warning}`));
-      console.warn('');
+      logger.warn('Environment warnings detected:', warnings.join(', '));
     }
   }
 

@@ -8,6 +8,111 @@ import { JobStatus, LeadStatus, Platform, ApolloLeadData, LocationData } from '.
 // Re-export JobStatus for websocket service
 export { JobStatus } from './index';
 
+// Export configuration and statistics interfaces
+export interface ExportConfiguration {
+  includeOriginalColumns: boolean;
+  includeEnrichmentColumns: boolean;
+  includeMetadataColumns: boolean;
+  format: 'csv' | 'json' | 'xlsx';
+}
+
+export interface ExportColumn {
+  name: string;
+  type: 'string' | 'number' | 'boolean' | 'date';
+  required: boolean;
+  description?: string;
+}
+
+export interface ExportStats {
+  totalRecords: number;
+  enrichedRecords: number;
+  googleEnrichments: number;
+  yelpEnrichments: number;
+  bothPlatforms: number;
+  highConfidenceRecords: number;
+  mediumConfidenceRecords: number;
+  lowConfidenceRecords: number;
+  requiresReviewRecords: number;
+  errorRecords: number;
+  averageConfidence: number;
+  confidenceDistribution: {
+    '90-100': number;
+    '80-89': number;
+    '70-79': number;
+    '60-69': number;
+    '50-59': number;
+    'below-50': number;
+  };
+  platformBreakdown: {
+    googleOnly: number;
+    yelpOnly: number;
+    bothPlatforms: number;
+    noEnrichment: number;
+  };
+  processingTimeMs?: number;
+  csvSizeBytes?: number;
+  csvSizeMB?: number;
+}
+
+export interface EnrichedExportData {
+  // Original Apollo fields
+  industry?: string;
+  first_name?: string;
+  last_name?: string;
+  name?: string;
+  organization_phone?: string;
+  personal_email?: string;
+  email?: string;
+  estimated_num_employees?: number;
+  title?: string;
+  city?: string;
+  organization_name?: string;
+  organization_market_cap?: number;
+  organization_annual_revenue?: number;
+  organization_country?: string;
+  organization_postal_code?: string;
+  organization_state?: string;
+  seniority?: string;
+
+  // Google Places enrichment fields
+  google_rating?: number;
+  google_review_count?: number;
+  google_confidence_score?: number;
+  google_listing_url?: string;
+  google_business_name?: string;
+  google_address?: string;
+  google_phone?: string;
+  google_website?: string;
+  google_categories?: string;
+
+  // Yelp enrichment fields
+  yelp_rating?: number;
+  yelp_review_count?: number;
+  yelp_confidence_score?: number;
+  yelp_listing_url?: string;
+  yelp_business_name?: string;
+  yelp_address?: string;
+  yelp_phone?: string;
+  yelp_website?: string;
+  yelp_categories?: string;
+
+  // Metadata and matching fields
+  overall_confidence_score?: number;
+  match_strategy?: string;
+  requires_manual_review?: boolean;
+  phone_match_score?: number;
+  name_match_score?: number;
+  address_match_score?: number;
+  website_match_score?: number;
+  category_match_score?: number;
+  processed_at?: string;
+  website_location?: string;
+  extracted_domain?: string;
+
+  // Allow for additional dynamic fields
+  [key: string]: string | number | boolean | undefined;
+}
+
 // Workflow Stage Types
 export type WorkflowStage = 
   | 'parsing' 
@@ -305,61 +410,6 @@ export interface ProcessingWorkflow {
   progressTracking: (event: ProgressEvent) => Promise<void>;
 }
 
-// Export Types
-export interface ExportColumn {
-  key: string;
-  header: string;
-  type: 'string' | 'number' | 'boolean' | 'date';
-  transform?: (value: any) => string;
-}
-
-export interface ExportConfiguration {
-  includeOriginalColumns: boolean;
-  includeEnrichmentColumns: boolean;
-  includeMetadataColumns: boolean;
-  customColumns?: ExportColumn[];
-  format: 'csv' | 'xlsx' | 'json';
-}
-
-export interface EnrichedExportData extends ApolloLeadData {
-  // Google Places enrichments
-  google_rating?: number;
-  google_review_count?: number;
-  google_confidence_score?: number;
-  google_listing_url?: string;
-  google_business_name?: string;
-  google_address?: string;
-  google_phone?: string;
-  google_website?: string;
-  google_categories?: string;
-  
-  // Yelp enrichments
-  yelp_rating?: number;
-  yelp_review_count?: number;
-  yelp_confidence_score?: number;
-  yelp_listing_url?: string;
-  yelp_business_name?: string;
-  yelp_address?: string;
-  yelp_phone?: string;
-  yelp_website?: string;
-  yelp_categories?: string;
-  
-  // Overall matching metadata
-  overall_confidence_score?: number;
-  match_strategy?: string;
-  requires_manual_review?: boolean;
-  processing_status: string;
-  processed_at?: string;
-  website_location?: string;
-  extracted_domain?: string;
-  
-  // Validation flags
-  phone_match_score?: number;
-  name_match_score?: number;
-  address_match_score?: number;
-  website_match_score?: number;
-  category_match_score?: number;
-}
 
 // Performance Monitoring Types
 export interface PerformanceMetrics {
@@ -461,7 +511,7 @@ export interface ServiceHealthStatus {
   lastCheck: Date;
   responseTime?: number;
   errorRate?: number;
-  details?: Record<string, any>;
+  details?: Record<string, unknown>;
 }
 
 export interface WorkflowHealthCheck {

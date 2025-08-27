@@ -81,6 +81,109 @@ export interface AppError {
   details?: string;
 }
 
+// WebSocket Event types
+export interface WebSocketEvent {
+  type: string;
+  payload: any;
+  timestamp: string;
+}
+
+export interface ProgressUpdateEvent extends WebSocketEvent {
+  type: 'progress_update';
+  jobId: string;
+  data: ProgressUpdate;
+}
+
+export interface ErrorNotificationEvent extends WebSocketEvent {
+  type: 'error_notification';
+  data: {
+    jobId: string;
+    error: AppError;
+  };
+}
+
+export interface JobStatusEvent extends WebSocketEvent {
+  type: 'job_status_change';
+  jobId: string;
+  status: ProcessingJob['status'];
+  message?: string;
+}
+
+export interface JobProgressResponse {
+  jobId: string;
+  status: ProcessingJob['status'];
+  progress: number;
+  processedRecords: number;
+  totalRecords: number;
+  currentPhase?: string;
+  estimatedTimeRemaining?: number;
+}
+
+// Job status enum
+export enum JobStatus {
+  PENDING = 'PENDING',
+  IN_PROGRESS = 'IN_PROGRESS',
+  PAUSED = 'PAUSED',
+  COMPLETED = 'COMPLETED',
+  FAILED = 'FAILED'
+}
+
+// Manual review types
+export interface ApolloLeadData {
+  organizationName: string;
+  organizationPhone: string;
+  city: string;
+  state: string;
+  industry?: string;
+  website?: string;
+}
+
+export interface Enrichment {
+  googleRating?: number;
+  googleReviews?: number;
+  yelpRating?: number;
+  yelpReviews?: number;
+  website?: string;
+  phone?: string;
+  address?: string;
+  platform: Platform;
+  confidence: ConfidenceLevel;
+  matchFactors: MatchFactors;
+}
+
+export interface MatchFactors {
+  nameMatch: number;
+  phoneMatch: number;
+  addressMatch: number;
+  websiteMatch: number;
+  overallScore: number;
+}
+
+export enum Platform {
+  GOOGLE = 'GOOGLE',
+  YELP = 'YELP',
+  MANUAL = 'MANUAL'
+}
+
+export enum ConfidenceLevel {
+  HIGH = 'high',
+  MEDIUM = 'medium',
+  LOW = 'low',
+  MANUAL_REVIEW = 'manual_review'
+}
+
+// Header props interface
+export interface HeaderProps {
+  title?: string;
+}
+
+// Job progress interface
+export interface JobProgress {
+  current: number;
+  total: number;
+  percentage: number;
+}
+
 // Utility types for better type safety
 export type Optional<T, K extends keyof T> = Omit<T, K> & Partial<Pick<T, K>>;
 export type RequireAtLeastOne<T, Keys extends keyof T = keyof T> = 

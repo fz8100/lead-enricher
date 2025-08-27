@@ -1,7 +1,7 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import FileUpload from '@/components/FileUpload';
-import { FileText, Activity, Target, Zap } from 'lucide-react';
+import { Activity, Target, Zap } from 'lucide-react';
 
 // ========================================
 // UPLOAD PAGE COMPONENT
@@ -88,7 +88,7 @@ export default function Upload(): JSX.Element {
 // FEATURE CARD COMPONENT
 // ========================================
 interface FeatureCardProps {
-  icon: React.ComponentType<{ className?: string }>;
+  icon: React.ComponentType<{ className?: string | undefined }>;
   title: string;
   description: string;
 }

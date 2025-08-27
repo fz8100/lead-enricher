@@ -176,4 +176,11 @@ export const getStatusColor = (status: string): string => {
   }
 };
 
+// Combined API object for easier access
+export const api = {
+  jobs: jobsApi,
+  config: configApi,
+  health: healthApi,
+};
+
 export { ApiError };

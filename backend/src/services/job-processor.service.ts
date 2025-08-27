@@ -347,7 +347,7 @@ export class JobProcessorService {
   }
 
   /**
-   * Stage 4: Google Places Search (Optimized with concurrent processing)
+   * Stage 4: Google Places Search (Optimized with concurrent processing and real-time updates)
    */
   private async executeGooglePlacesStage(leads: ProcessingLead[]) {
     this.updateCurrentStage('google_places');
@@ -359,11 +359,54 @@ export class JobProcessorService {
     });
 
     try {
+      // Send initial stage progress
+      await this.sendDetailedStageProgress(
+        leads[0]?.jobId || 0, 
+        'google_places', 
+        'initialization', 
+        0, 
+        leads.length,
+        { message: 'Initializing Google Places search', targetLeads: leads.length }
+      );
+
       const results = await this.googlePlaces.searchGooglePlacesForLeads(leads);
       
+      // Send enrichment discovery notifications for successful matches
+      for (const result of results) {
+        if (result.businessName) {
+          await this.sendEnrichmentNotification(
+            result.leadId,
+            result.leadId,
+            'GOOGLE',
+            {
+              businessName: result.businessName,
+              rating: result.rating,
+              reviewCount: result.reviewCount,
+              confidence: result.confidence
+            }
+          );
+        }
+      }
+
       const stats = this.googlePlaces.getSearchStats(results);
       const duration = (Date.now() - this.state.startTime.getTime()) / 1000;
       const leadsPerSecond = leads.length / duration;
+      
+      // Send final stage statistics
+      await this.sendDetailedStageProgress(
+        leads[0]?.jobId || 0,
+        'google_places',
+        'completed',
+        leads.length,
+        leads.length,
+        {
+          stats,
+          performance: {
+            leadsPerSecond: Number(leadsPerSecond.toFixed(2)),
+            projectedHourlyRate: Math.round(leadsPerSecond * 3600)
+          }
+        }
+      );
       
       logger.info('Optimized Google Places stage completed', {
         totalSearches: stats.total,
@@ -382,7 +425,7 @@ export class JobProcessorService {
   }
 
   /**
-   * Stage 5: Yelp Search (Optimized with concurrent processing)
+   * Stage 5: Yelp Search (Optimized with concurrent processing and real-time updates)
    */
   private async executeYelpStage(leads: ProcessingLead[]) {
     this.updateCurrentStage('yelp');
@@ -394,11 +437,54 @@ export class JobProcessorService {
     });
 
     try {
+      // Send initial stage progress
+      await this.sendDetailedStageProgress(
+        leads[0]?.jobId || 0, 
+        'yelp', 
+        'initialization', 
+        0, 
+        leads.length,
+        { message: 'Initializing Yelp search', targetLeads: leads.length }
+      );
+
       const results = await this.yelp.searchYelpForLeads(leads);
       
+      // Send enrichment discovery notifications for successful matches
+      for (const result of results) {
+        if (result.businessName) {
+          await this.sendEnrichmentNotification(
+            result.leadId,
+            result.leadId,
+            'YELP',
+            {
+              businessName: result.businessName,
+              rating: result.rating,
+              reviewCount: result.reviewCount,
+              confidence: result.confidence
+            }
+          );
+        }
+      }
+
       const stats = this.yelp.getSearchStats(results);
       const duration = (Date.now() - this.state.startTime.getTime()) / 1000;
       const leadsPerSecond = leads.length / duration;
+      
+      // Send final stage statistics
+      await this.sendDetailedStageProgress(
+        leads[0]?.jobId || 0,
+        'yelp',
+        'completed',
+        leads.length,
+        leads.length,
+        {
+          stats,
+          performance: {
+            leadsPerSecond: Number(leadsPerSecond.toFixed(2)),
+            projectedHourlyRate: Math.round(leadsPerSecond * 3600)
+          }
+        }
+      );
       
       logger.info('Optimized Yelp search stage completed', {
         totalSearches: stats.total,
@@ -417,21 +503,70 @@ export class JobProcessorService {
   }
 
   /**
-   * Stage 6: Business Matching
+   * Stage 6: Business Matching with real-time validation updates
    */
   private async executeBusinessMatchingStage(leads: ProcessingLead[], googleResults: any[], yelpResults: any[]) {
     this.updateCurrentStage('matching');
     
-    logger.info('Starting business matching stage', { leadCount: leads.length });
+    logger.info('Starting business matching stage with real-time validation', { 
+      leadCount: leads.length,
+      googleResults: googleResults.length,
+      yelpResults: yelpResults.length
+    });
 
     try {
+      // Send initial stage progress
+      await this.sendDetailedStageProgress(
+        leads[0]?.jobId || 0,
+        'matching',
+        'initialization',
+        0,
+        leads.length,
+        { message: 'Initializing business matching engine', totalCombinations: googleResults.length + yelpResults.length }
+      );
+
       const matches = await this.businessMatcher.matchBusinesses(leads, googleResults, yelpResults);
       
+      // Send match validation updates for each successful match
+      for (const match of matches) {
+        if (match.overallConfidence > 0) {
+          await this.sendMatchValidationUpdate(
+            match.leadId,
+            match.leadId,
+            {
+              totalConfidence: match.overallConfidence,
+              phoneMatchScore: match.matchingFactors?.phoneMatch?.score,
+              nameMatchScore: match.matchingFactors?.nameMatch?.score,
+              addressMatchScore: match.matchingFactors?.addressMatch?.score,
+              requiresManualReview: match.requiresManualReview || false,
+              confidenceLevel: this.determineConfidenceLevel(match.overallConfidence)
+            }
+          );
+        }
+      }
+
       const stats = this.businessMatcher.getMatchingStats(matches);
-      logger.info('Business matching stage completed', {
+      
+      // Send comprehensive statistics update
+      await this.sendRealTimeStatistics(
+        leads[0]?.jobId || 0,
+        {
+          totalProcessed: leads.length,
+          googleMatches: googleResults.filter(r => r.businessName).length,
+          yelpMatches: yelpResults.filter(r => r.businessName).length,
+          highConfidenceMatches: matches.filter(m => m.overallConfidence >= 85).length,
+          manualReviewRequired: matches.filter(m => m.requiresManualReview).length,
+          averageConfidence: stats.averageConfidence,
+          processingRate: this.calculateProcessingRate(),
+          estimatedCompletion: new Date(Date.now() + this.estimateTimeRemaining(leads.length, leads.length) * 1000)
+        }
+      );
+      
+      logger.info('Business matching stage completed with enhanced tracking', {
         totalMatches: stats.total,
         highConfidence: stats.highConfidence,
-        averageConfidence: stats.averageConfidence
+        averageConfidence: stats.averageConfidence,
+        manualReviewRequired: matches.filter(m => m.requiresManualReview).length
       });
 
       return matches;
@@ -440,6 +575,57 @@ export class JobProcessorService {
       await this.handleStageError(leads[0]?.jobId || 0, 'matching', error);
       throw error;
     }
+  }
+
+  /**
+   * Send match validation update via WebSocket
+   */
+  private async sendMatchValidationUpdate(
+    jobId: number,
+    leadId: number,
+    validation: {
+      totalConfidence: number;
+      phoneMatchScore?: number;
+      nameMatchScore?: number;
+      addressMatchScore?: number;
+      requiresManualReview: boolean;
+      confidenceLevel: 'high' | 'medium' | 'low' | 'manual_review';
+    }
+  ): Promise<void> {
+    if (this.webSocketService) {
+      this.webSocketService.sendMatchValidation(jobId, leadId, validation);
+    }
+  }
+
+  /**
+   * Send real-time statistics update
+   */
+  private async sendRealTimeStatistics(
+    jobId: number,
+    stats: {
+      totalProcessed: number;
+      googleMatches: number;
+      yelpMatches: number;
+      highConfidenceMatches: number;
+      manualReviewRequired: number;
+      averageConfidence: number;
+      processingRate: number;
+      estimatedCompletion: Date;
+    }
+  ): Promise<void> {
+    if (this.webSocketService) {
+      this.webSocketService.sendStatisticsUpdate(jobId, stats);
+    }
+  }
+
+  /**
+   * Determine confidence level from numeric score
+   */
+  private determineConfidenceLevel(score: number): 'high' | 'medium' | 'low' | 'manual_review' {
+    if (score >= 85) return 'high';
+    if (score >= 70) return 'medium';
+    if (score >= 50) return 'low';
+    return 'manual_review';
   }
 
   /**
@@ -643,29 +829,89 @@ export class JobProcessorService {
   }
 
   /**
-   * Send progress updates via WebSocket
+   * Send progress updates via WebSocket with enhanced metrics
    */
   private async sendProgressUpdate(
     jobId: number, 
     stage: WorkflowStage, 
     processedCount: number, 
-    totalCount: number
+    totalCount: number,
+    additionalMetrics?: {
+      successCount?: number;
+      failureCount?: number;
+      currentItem?: string;
+    }
   ): Promise<void> {
     const progressEvent: ProgressEvent = {
       jobId,
       stage,
-      currentLead: `Processing ${stage} stage`,
+      currentLead: additionalMetrics?.currentItem || `Processing ${stage} stage`,
       processedCount,
       totalCount,
-      successCount: processedCount, // Simplified for now
-      failureCount: this.state.errors.length,
+      successCount: additionalMetrics?.successCount || Math.max(0, processedCount - this.state.errors.length),
+      failureCount: additionalMetrics?.failureCount || this.state.errors.length,
       processingRate: this.calculateProcessingRate(),
       estimatedTimeRemaining: this.estimateTimeRemaining(processedCount, totalCount),
       timestamp: new Date()
     };
 
     if (this.webSocketService) {
-      this.webSocketService.sendProgressUpdate(jobId, progressEvent);
+      // Use throttled updates for high-frequency stages
+      if (stage === 'google_places' || stage === 'yelp' || stage === 'matching') {
+        this.webSocketService.sendThrottledProgressUpdate(jobId, progressEvent, 1000);
+      } else {
+        this.webSocketService.sendProgressUpdate(jobId, progressEvent);
+      }
+
+      // Send performance metrics every 10 processed items
+      if (processedCount > 0 && processedCount % 10 === 0) {
+        const metrics = this.getPerformanceMetrics();
+        this.webSocketService.sendProcessingMetrics(jobId, metrics);
+      }
+    }
+  }
+
+  /**
+   * Send detailed stage progress
+   */
+  private async sendDetailedStageProgress(
+    jobId: number,
+    stage: WorkflowStage,
+    subStage: string,
+    current: number,
+    total: number,
+    details?: any
+  ): Promise<void> {
+    if (this.webSocketService) {
+      this.webSocketService.sendDetailedProgress(jobId, stage, subStage, {
+        current,
+        total,
+        details,
+        metrics: {
+          processingRate: this.calculateProcessingRate(),
+          memoryUsage: Math.round(process.memoryUsage().heapUsed / 1024 / 1024),
+          timestamp: new Date()
+        }
+      });
+    }
+  }
+
+  /**
+   * Send enrichment discovery notification
+   */
+  private async sendEnrichmentNotification(
+    jobId: number,
+    leadId: number,
+    platform: string,
+    businessData: {
+      businessName?: string;
+      rating?: number;
+      reviewCount?: number;
+      confidence?: number;
+    }
+  ): Promise<void> {
+    if (this.webSocketService) {
+      this.webSocketService.sendEnrichmentDiscovered(jobId, leadId, platform, businessData);
     }
   }
 

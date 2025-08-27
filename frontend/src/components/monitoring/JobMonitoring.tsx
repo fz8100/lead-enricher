@@ -3,34 +3,25 @@
  * Detailed job progress tracking and statistics for healthcare lead enrichment
  */
 
-import React, { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import {
   Play,
   Pause,
-  Square,
-  MoreHorizontal,
   Filter,
   Search,
   Download,
-  Eye,
   Clock,
   CheckCircle2,
   XCircle,
-  AlertCircle,
   TrendingUp,
   BarChart3,
   Users,
-  Target,
-  Zap,
-  Globe,
-  Star,
-  Phone,
-  MapPin
+  Target
 } from 'lucide-react';
 import { cn } from '@/utils';
-import { format, formatDistance } from 'date-fns';
-import { JobData, JobDetails, ProgressMetrics, LeadSummary } from '@/types/job.types';
-import { ProgressBar, CircularProgress, JobProgress } from '@/components/ui/ProgressVisualization';
+import { format } from 'date-fns';
+import type { JobData, JobDetails } from '@/types/job.types';
+import { ProgressBar, CircularProgress } from '@/components/ui/ProgressVisualization';
 import { useJobProgress, useBatchProgress } from '@/hooks/useRealtimeUpdates';
 
 interface JobMonitoringProps {

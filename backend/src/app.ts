@@ -3,7 +3,7 @@
  * Ultra-accurate Google Places and Yelp enrichment system
  */
 
-import express, { Application, Request, Response, NextFunction } from 'express';
+import express, { Application, Request, Response } from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
@@ -23,10 +23,10 @@ import { validateEnvironment } from './utils/validateEnvironment';
 import { initializeWebSocketService } from './services/websocket.service';
 import { metricsMiddleware } from './middleware/metrics.middleware';
 
-// Import services for production monitoring
-import { monitoringService } from './services/monitoring.service';
-import { alertingService } from './services/alerting.service';
-import { complianceService } from './services/compliance.service';
+// Import services for production monitoring (services are auto-initialized via constructors)
+// import { monitoringService } from './services/monitoring.service';
+// import { alertingService } from './services/alerting.service';
+// import { complianceService } from './services/compliance.service';
 
 // Load environment variables
 dotenv.config();

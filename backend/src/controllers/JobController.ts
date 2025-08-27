@@ -15,16 +15,11 @@ import { JobService } from '../services/JobService';
 import { ExportService } from '../services/export.service';
 import { getWebSocketService } from '../services/websocket.service';
 import {
-  CreateJobRequest,
   JobResponse,
   JobListResponse,
   JobProgressResponse,
   JobStatsResponse,
-  PaginationParams,
-  SortParams,
-  FilterParams,
-  JobStatus,
-  ScrapingSettings
+  JobStatus
 } from '../types/index';
 
 // Multer configuration for file uploads
@@ -189,7 +184,7 @@ export class JobController {
       });
 
       // Build filter conditions
-      const where: any = {};
+      const where: Record<string, any> = {};
       if (status && ['PENDING', 'IN_PROGRESS', 'PAUSED', 'COMPLETED', 'FAILED'].includes(status)) {
         where.status = status;
       }
@@ -560,7 +555,7 @@ export class JobController {
       logger.info('Getting job logs', { jobId, page, pageSize, level });
 
       // Build filter conditions
-      const where: any = { jobId };
+      const where: Record<string, any> = { jobId };
       if (level && ['INFO', 'WARN', 'ERROR', 'DEBUG'].includes(level)) {
         where.level = level;
       }

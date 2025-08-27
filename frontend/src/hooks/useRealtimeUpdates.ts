@@ -215,7 +215,7 @@ export function useErrorNotifications() {
           });
           break;
         case 'no_match_found':
-          toast.warning(`No match found${platform}: ${data.message}`, {
+          toast(`No match found${platform}: ${data.message}`, {
             duration: 3000,
             icon: '❓'
           });
@@ -295,7 +295,7 @@ export function useJobStatusNotifications() {
           });
           break;
         case 'PAUSED':
-          toast.warning(`Job ${jobId} has been paused`, {
+          toast(`Job ${jobId} has been paused`, {
             duration: 3000,
             icon: '⏸️'
           });
@@ -332,7 +332,7 @@ export function useSystemHealth() {
     if (!socket || !connected) return;
 
     const handleHealthUpdate = (data: Omit<typeof health, 'lastUpdate'>) => {
-      setHealth(prev => ({ 
+      setHealth(_prev => ({ 
         ...data, 
         lastUpdate: new Date() 
       }));

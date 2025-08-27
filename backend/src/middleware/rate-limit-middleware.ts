@@ -216,7 +216,7 @@ export class RateLimitMiddleware {
   }): void {
     if (!this.config.adaptiveScaling) return;
 
-    const platformState = this.getPlatformState(platform);
+    // const platformState = this.getPlatformState(platform);
     const platformConfig = this.config.platformLimits[platform];
     
     if (!platformConfig) return;
@@ -325,7 +325,7 @@ export class RateLimitMiddleware {
     // Start with platform-specific or default limits
     const platformConfig = this.config.platformLimits[request.platform];
     let maxRequests = platformConfig?.maxRequests || this.config.maxRequests;
-    let windowMs = platformConfig?.windowMs || this.config.windowMs;
+    const windowMs = platformConfig?.windowMs || this.config.windowMs;
 
     // Apply healthcare adjustment
     if (request.isHealthcare) {
@@ -513,7 +513,7 @@ export class RateLimitMiddleware {
     this.cleanOldRequests(platformState, Date.now());
     
     const limits = this.calculateCurrentLimits(
-      { platform: platform as any, isHealthcare: true },
+      { platform: platform as 'google' | 'yelp' | 'general', isHealthcare: true },
       platformState
     );
     
@@ -528,7 +528,7 @@ export class RateLimitMiddleware {
     
     const platformState = this.getPlatformState(platform);
     const limits = this.calculateCurrentLimits(
-      { platform: platform as any, isHealthcare: true },
+      { platform: platform as 'google' | 'yelp' | 'general', isHealthcare: true },
       platformState
     );
     

@@ -11,7 +11,7 @@ import {
 // Phone number normalization configuration
 export const PHONE_NORMALIZATION_CONFIG: PhoneNormalizationConfig = {
   removePatterns: [
-    /[\s\-\(\)\.\+]/g,        // Remove spaces, dashes, parens, dots, plus
+    /[\s\-().+]/g,        // Remove spaces, dashes, parens, dots, plus
     /^1/,                      // Remove leading "1" for US numbers
     /[^\d]/g                   // Remove all non-digits (final cleanup)
   ],

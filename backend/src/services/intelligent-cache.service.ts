@@ -171,6 +171,7 @@ export class IntelligentCacheService {
     // Initialize L2 cache (LRU)
     this.l2Cache = new LRUCache({
       max: this.config.l2.max,
+      maxSize: this.config.l2.max * 10, // Maximum total size in bytes (10x the item count)
       ttl: this.config.l2.ttl,
       updateAgeOnGet: this.config.l2.updateAgeOnGet,
       sizeCalculation: (item: CacheItem) => item.metadata.size || 1

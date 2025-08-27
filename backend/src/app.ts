@@ -42,7 +42,7 @@ class App {
   constructor() {
     this.app = express();
     this.server = createServer(this.app);
-    this.port = parseInt(process.env.PORT || '3000', 10);
+    this.port = parseInt(process.env.PORT || '3010', 10);
 
     this.initializeMiddlewares();
     this.initializeRoutes();

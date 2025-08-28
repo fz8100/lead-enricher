@@ -1,0 +1,35 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "commonjs",
+    "lib": ["ES2022"],
+    "outDir": "./dist",
+    "rootDir": "./src",
+    "strict": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "forceConsistentCasingInFileNames": true,
+    "resolveJsonModule": true,
+    "declaration": false,
+    "sourceMap": false,
+    "noImplicitAny": false,
+    "exactOptionalPropertyTypes": false
+  },
+  "include": [
+    "src/main-production.ts",
+    "src/types/**/*",
+    "src/proxy/**/*",
+    "src/scrapers/**/*",
+    "src/export/**/*",
+    "src/utils/**/*"
+  ],
+  "exclude": [
+    "node_modules",
+    "dist",
+    "**/*.test.ts",
+    "src/accuracy/**/*",
+    "src/anti-detection/**/*",
+    "src/compliance/**/*",
+    "src/monitoring/**/*"
+  ]
+}

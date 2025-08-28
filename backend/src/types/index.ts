@@ -1,33 +1,27 @@
 /**
- * TypeScript Type Definitions
- * Comprehensive types for the Lead Enricher system
+ * Backend TypeScript Type Definitions
+ * Comprehensive types for the Lead Enricher backend system
  */
 
 /// <reference types="express" />
 /// <reference types="multer" />
 
-// Apollo CSV Data Structure (exact field names from Apollo.io export)
-export interface ApolloLeadData {
-  industry?: string;                          // "medical practice", "hospital & health care"
-  first_name?: string;                        // Contact's first name
-  last_name?: string;                         // Contact's last name
-  name?: string;                              // Full contact name
-  organization_phone?: string;                // Business phone number (crucial for matching)
-  personal_email?: string;                    // Personal email (usually @gmail, @yahoo)
-  email?: string;                             // Business email (primary source for domain)
-  estimated_num_employees?: number;           // Business size indicator
-  title?: string;                             // "Owner", "Founder", "CEO", "Practice Manager"
-  city?: string;                              // Business city
-  organization_name?: string;                 // Primary business name for matching
-  organization_market_cap?: number;           // Market cap if available
-  organization_annual_revenue?: number;       // Revenue data
-  organization_country?: string;              // "United States"
-  organization_postal_code?: string;          // ZIP code for geographic validation
-  organization_state?: string;                // State for location matching
-  seniority?: string;                         // "founder", "owner", "manager", "director"
-}
+// Import and re-export shared types for consistency
+// Note: Removed shared type imports to fix TypeScript rootDir issue
+// All types are now defined locally in this file
 
-// Database entity types (matching Prisma schema)
+// Import specific backend-only types (avoiding duplicates)
+// export * from './anti-detection.types';  // Commented to avoid duplicates
+// export * from './location.types';        // Commented to avoid duplicates
+export * from './matching.types';
+// export * from './scraping.types';        // Commented to avoid duplicates
+export * from './workflow.types';
+
+// Core type definitions
+export type JobStatus = 'PENDING' | 'IN_PROGRESS' | 'PAUSED' | 'COMPLETED' | 'FAILED';
+export type LeadStatus = 'PENDING' | 'PROCESSING' | 'COMPLETED' | 'FAILED';
+
+// Job interface alias for backward compatibility
 export interface Job {
   id: number;
   filename: string;
@@ -40,182 +34,28 @@ export interface Job {
   updatedAt: Date;
 }
 
-export type JobStatus = 'PENDING' | 'IN_PROGRESS' | 'PAUSED' | 'COMPLETED' | 'FAILED';
-
-export interface Lead {
-  id: number;
-  jobId: number;
-  
-  // Apollo CSV Fields (exact structure)
+// Add ApolloLeadData interface
+export interface ApolloLeadData {
   industry?: string;
-  firstName?: string;
-  lastName?: string;
+  first_name?: string;
+  last_name?: string;
   name?: string;
-  organizationPhone?: string;
-  personalEmail?: string;
+  organization_phone?: string;
+  personal_email?: string;
   email?: string;
-  estimatedNumEmployees?: number;
+  estimated_num_employees?: number;
   title?: string;
   city?: string;
-  organizationName?: string;
-  organizationMarketCap?: number;
-  organizationAnnualRevenue?: number;
-  organizationCountry?: string;
-  organizationPostalCode?: string;
-  organizationState?: string;
+  organization_name?: string;
+  organization_market_cap?: number;
+  organization_annual_revenue?: number;
+  organization_country?: string;
+  organization_postal_code?: string;
+  organization_state?: string;
   seniority?: string;
-  
-  // Derived fields
-  domain?: string;
-  websiteLocation?: LocationData;
-  originalData?: ApolloLeadData;
-  
-  // Processing status
-  status: LeadStatus;
-  createdAt: Date;
 }
 
-export type LeadStatus = 'PENDING' | 'PROCESSING' | 'COMPLETED' | 'FAILED';
-
-export interface Enrichment {
-  id: number;
-  leadId: number;
-  platform: Platform;
-  listingUrl?: string;
-  businessNameFound?: string;
-  rating?: number;
-  reviewCount?: number;
-  confidenceScore: number;
-  matchFactors?: MatchFactors;
-  scrapedAt: Date;
-  
-  // Additional scraped data
-  address?: string;
-  phoneNumber?: string;
-  website?: string;
-  categories?: string[];
-  businessHours?: BusinessHours;
-}
-
-export type Platform = 'GOOGLE' | 'YELP';
-
-export interface MatchValidation {
-  id: number;
-  leadId: number;
-  phoneMatchScore?: number;
-  nameMatchScore?: number;
-  addressMatchScore?: number;
-  websiteMatchScore?: number;
-  categoryMatchScore?: number;
-  totalConfidence: number;
-  validationDetails?: ValidationDetails;
-  requiresManualReview: boolean;
-  createdAt: Date;
-}
-
-// Scraping and matching types
-export interface LocationData {
-  address?: string;
-  city?: string;
-  state?: string;
-  zipCode?: string;
-  country?: string;
-  coordinates?: {
-    lat: number;
-    lng: number;
-  };
-}
-
-export interface BusinessHours {
-  monday?: string;
-  tuesday?: string;
-  wednesday?: string;
-  thursday?: string;
-  friday?: string;
-  saturday?: string;
-  sunday?: string;
-}
-
-export interface MatchFactors {
-  phoneMatch?: {
-    score: number;
-    originalPhone?: string;
-    foundPhone?: string;
-    normalized: boolean;
-  };
-  nameMatch?: {
-    score: number;
-    originalName?: string;
-    foundName?: string;
-    fuzzyMatch: boolean;
-    healthcarePatterns: boolean;
-  };
-  addressMatch?: {
-    score: number;
-    originalAddress?: string;
-    foundAddress?: string;
-    distanceKm?: number;
-  };
-  websiteMatch?: {
-    score: number;
-    domainMatch: 'exact' | 'subdomain' | 'none';
-    redirectValidated: boolean;
-  };
-  categoryMatch?: {
-    score: number;
-    apolloIndustry?: string;
-    foundCategories: string[];
-    healthcareMatch: boolean;
-  };
-}
-
-export interface ValidationDetails {
-  matchingStrategy: string;
-  confidenceBreakdown: {
-    phone: number;
-    name: number;
-    address: number;
-    website: number;
-    category: number;
-  };
-  flags: string[];
-  manualReviewReasons?: string[];
-}
-
-// API Request/Response types
-export interface CreateJobRequest {
-  file: Express.Multer.File;
-  settings?: ScrapingSettings;
-}
-
-export interface JobResponse {
-  job: Job;
-  message: string;
-}
-
-export interface JobListResponse {
-  jobs: Job[];
-  total: number;
-  page: number;
-  pageSize: number;
-}
-
-export interface JobProgressResponse {
-  jobId: number;
-  status: JobStatus;
-  progress: {
-    processedRecords: number;
-    totalRecords: number;
-    percentage: number;
-    successfulMatches: number;
-    failedMatches: number;
-    averageConfidence: number;
-    currentLead?: string;
-    estimatedTimeRemaining?: number;
-  };
-  lastUpdated: Date;
-}
-
+// Add JobStatsResponse interface
 export interface JobStatsResponse {
   jobId: number;
   accuracy: {
@@ -237,43 +77,129 @@ export interface JobStatsResponse {
   };
 }
 
-// WebSocket event types
-export interface ProgressUpdateEvent {
-  type: 'progress_update';
-  jobId: number;
-  data: JobProgressResponse['progress'];
-}
-
-export interface ErrorNotificationEvent {
-  type: 'error_notification';
-  jobId: number;
-  data: {
-    leadId: number;
-    errorType: 'scraping_blocked' | 'no_match_found' | 'validation_failed';
-    message: string;
-    platform?: Platform;
-    timestamp: Date;
-  };
-}
-
-export interface JobStatusEvent {
-  type: 'job_status';
-  jobId: number;
+// Backend-specific interfaces 
+export interface BackendJob {
+  // Job properties defined locally
+  id: number;
+  filename: string;
   status: JobStatus;
-  message?: string;
+  totalRecords: number;
+  processedRecords: number;
+  successfulMatches: number;
+  failedMatches: number;
+  createdAt: Date;
+  updatedAt: Date;
+  leads?: BackendLead[];
 }
 
-export type WebSocketEvent = ProgressUpdateEvent | ErrorNotificationEvent | JobStatusEvent;
+export interface BackendLead {
+  id: number;
+  jobId: number;
+  firstName?: string;
+  lastName?: string;
+  name?: string;
+  organizationPhone?: string;
+  personalEmail?: string;
+  email?: string;
+  estimatedNumEmployees?: number;
+  title?: string;
+  city?: string;
+  organizationName?: string;
+  organizationMarketCap?: number;
+  organizationAnnualRevenue?: number;
+  organizationCountry?: string;
+  organizationPostalCode?: string;
+  organizationState?: string;
+  seniority?: string;
+  domain?: string;
+  websiteLocation?: LocationData;
+  originalData?: ApolloLeadData;
+  status: LeadStatus;
+  createdAt: Date;
+  job?: BackendJob;
+  enrichments?: BackendEnrichment[];
+  validations?: BackendMatchValidation[];
+}
 
-// Configuration types
-export interface ScrapingSettings {
+export interface BackendEnrichment {
+  id: number;
+  leadId: number;
+  platform: Platform;
+  listingUrl?: string;
+  businessNameFound?: string;
+  rating?: number;
+  reviewCount?: number;
+  confidenceScore: number;
+  matchFactors?: MatchFactors;
+  scrapedAt: Date;
+  address?: string;
+  phoneNumber?: string;
+  website?: string;
+  categories?: string[];
+  businessHours?: BusinessHours;
+  lead?: BackendLead;
+}
+
+export interface BackendMatchValidation {
+  id: number;
+  leadId: number;
+  phoneMatchScore?: number;
+  nameMatchScore?: number;
+  addressMatchScore?: number;
+  websiteMatchScore?: number;
+  categoryMatchScore?: number;
+  totalConfidence: number;
+  validationDetails?: ValidationDetails;
+  requiresManualReview: boolean;
+  createdAt: Date;
+  lead?: BackendLead;
+}
+
+// Additional backend-specific types (not duplicating shared types)
+
+// Backend-specific validation details
+export interface BackendValidationDetails {
+  matchingStrategy: string;
+  confidenceBreakdown: {
+    phone: number;
+    name: number;
+    address: number;
+    website: number;
+    category: number;
+  };
+  flags: string[];
+  manualReviewReasons?: string[];
+  processingTime?: number;
+  retryCount?: number;
+}
+
+// Backend-specific API types extending shared types
+export interface BackendCreateJobRequest {
+  file: Express.Multer.File;
+  settings?: BackendScrapingSettings;
+}
+
+export interface BackendJobResponse {
+  job: BackendJob;
+  message: string;
+}
+
+export interface BackendJobListResponse {
+  jobs: BackendJob[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
+// Backend-specific scraping settings
+export interface BackendScrapingSettings {
   maxConcurrentRequests: number;
-  requestDelayMin: number;        // milliseconds
-  requestDelayMax: number;        // milliseconds
+  requestDelayMin: number;
+  requestDelayMax: number;
   confidenceThresholds: {
-    high: number;                 // 85-100: Auto-accept
-    medium: number;               // 70-84: Auto-accept with logging
-    low: number;                  // 50-69: Flag for manual review
+    high: number;
+    medium: number;
+    low: number;
   };
   retrySettings: {
     maxRetries: number;
@@ -284,80 +210,51 @@ export interface ScrapingSettings {
   sessionTimeoutMinutes: number;
   enableGooglePlaces: boolean;
   enableYelp: boolean;
+  databaseBatchSize?: number;
+  enableLogging?: boolean;
 }
 
-export interface ConfigResponse {
-  settings: ScrapingSettings;
-  lastUpdated: Date;
+// Backend-specific job statistics extending shared interfaces
+export interface BackendJobStatsResponse {
+  jobId: number;
+  accuracy: {
+      overallSuccessRate: number;
+      highConfidenceMatches: number;
+      mediumConfidenceMatches: number;
+      lowConfidenceMatches: number;
+      manualReviewRequired: number;
+    };
+    platform: {
+      googleSuccessRate: number;
+      yelpSuccessRate: number;
+      bothPlatformsFound: number;
+    };
+  performance: {
+    averageProcessingTime: number;
+    requestsPerMinute: number;
+    errorRate: number;
+  };
+  systemHealth: 'healthy' | 'degraded' | 'unhealthy';
+  queueSize: number;
+  processingRate: number;
 }
 
-// Error types
-export interface ApiError {
-  error: string;
-  message: string;
-  status: number;
-  timestamp: string;
-  path?: string;
-  code?: string;
-  details?: unknown;
-  requestId?: string;
-}
+// Backend-specific WebSocket events extend shared types
+// (WebSocket events are already defined in shared types)
 
-// Extend Express Request interface
+// Use ScrapingConfig from shared types instead of duplicating
+
+// Backend-specific Express Request interface extension
 declare global {
   namespace Express {
     interface Request {
       correlationId?: string;
-      user?: any;
+      user?: Record<string, unknown>;
     }
   }
 }
 
-// Export CSV types
-export interface EnrichedLeadExport extends ApolloLeadData {
-  // Original Apollo fields remain unchanged
-  
-  // Added enrichment columns
-  google_rating?: number;
-  google_review_count?: number;
-  google_confidence_score?: number;
-  google_listing_url?: string;
-  google_business_name?: string;
-  
-  yelp_rating?: number;
-  yelp_review_count?: number;
-  yelp_confidence_score?: number;
-  yelp_listing_url?: string;
-  yelp_business_name?: string;
-  
-  // Overall matching confidence
-  overall_confidence_score?: number;
-  requires_manual_review?: boolean;
-  
-  // Processing metadata
-  processed_at?: string;
-  processing_status: string;
-}
-
-// Utility types
-export interface PaginationParams {
-  page: number;
-  pageSize: number;
-}
-
-export interface SortParams {
-  sortBy: string;
-  sortOrder: 'asc' | 'desc';
-}
-
-export interface FilterParams {
-  status?: JobStatus | LeadStatus;
-  platform?: Platform;
-  confidenceMin?: number;
-  confidenceMax?: number;
-  dateFrom?: Date;
-  dateTo?: Date;
-}
+// Utility types are now imported from shared types
 
 // Healthcare-specific types for matching optimization
 export interface HealthcarePatterns {
@@ -406,4 +303,107 @@ export interface ConfidenceWeights {
   categoryMatch: number;           // Additional validation
 }
 
+// ConfidenceLevel type definition
 export type ConfidenceLevel = 'high' | 'medium' | 'low' | 'manual_review';
+
+// Platform type definition
+export type Platform = 'GOOGLE' | 'YELP';
+
+// LocationData interface
+export interface LocationData {
+  address?: string;
+  city?: string;
+  state?: string;
+  zipCode?: string;
+  country?: string;
+  coordinates?: {
+    lat: number;
+    lng: number;
+  };
+}
+
+// Add missing interfaces
+export interface MatchFactors {
+  phoneMatch?: {
+    score: number;
+    originalPhone?: string;
+    foundPhone?: string;
+    normalized: boolean;
+  };
+  nameMatch?: {
+    score: number;
+    originalName?: string;
+    foundName?: string;
+    fuzzyMatch: boolean;
+    healthcarePatterns: boolean;
+  };
+  addressMatch?: {
+    score: number;
+    originalAddress?: string;
+    foundAddress?: string;
+    distanceKm?: number;
+  };
+  websiteMatch?: {
+    score: number;
+    domainMatch: 'exact' | 'subdomain' | 'none';
+    redirectValidated: boolean;
+  };
+  categoryMatch?: {
+    score: number;
+    apolloIndustry?: string;
+    foundCategories: string[];
+    healthcareMatch: boolean;
+  };
+}
+
+export interface BusinessHours {
+  monday?: string;
+  tuesday?: string;
+  wednesday?: string;
+  thursday?: string;
+  friday?: string;
+  saturday?: string;
+  sunday?: string;
+}
+
+export interface ValidationDetails {
+  matchingStrategy: string;
+  confidenceBreakdown: {
+    phone: number;
+    name: number;
+    address: number;
+    website: number;
+    category: number;
+  };
+  flags: string[];
+  manualReviewReasons?: string[];
+}
+
+// Missing interface definitions for backward compatibility
+export interface JobResponse {
+  job: Job;
+  message: string;
+}
+
+export interface JobListResponse {
+  jobs: Job[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
+export interface JobProgressResponse {
+  jobId: number;
+  status: JobStatus;
+  progress: {
+    processedRecords: number;
+    totalRecords: number;
+    percentage: number;
+    successfulMatches: number;
+    failedMatches: number;
+    averageConfidence: number;
+    currentLead?: string;
+    estimatedTimeRemaining?: number;
+  };
+  lastUpdated: Date;
+}

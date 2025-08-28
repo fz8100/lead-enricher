@@ -21,7 +21,8 @@ import {
   Info,
   ThumbsUp,
   ThumbsDown,
-  CheckCircle2
+  CheckCircle2,
+  Layers
 } from 'lucide-react';
 import { cn } from '@/utils';
 
@@ -707,7 +708,7 @@ export function ManualReviewInterface({ jobId, className, onComplete }: ReviewIn
                 batchMode && 'bg-blue-50 border-blue-200'
               )}
             >
-              <Batch className="w-4 h-4" />
+              <Layers className="w-4 h-4" />
               Batch Mode
             </button>
             

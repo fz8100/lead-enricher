@@ -1,0 +1,185 @@
+[
+  {
+    "organization_name": "Acme Corp",
+    "city": "",
+    "state": "",
+    "phone": "",
+    "website": "",
+    "test_case": "minimal_data",
+    "expected_confidence": 0.20,
+    "validation_notes": "Only organization name provided"
+  },
+  {
+    "organization_name": "",
+    "city": "New York",
+    "state": "NY",
+    "phone": "+1-212-555-0000",
+    "test_case": "missing_org_name",
+    "expected_confidence": 0.10,
+    "validation_notes": "Missing organization name - critical field"
+  },
+  {
+    "organization_name": "Special Characters & Co. #1",
+    "city": "Los Angeles",
+    "state": "CA",
+    "phone": "+1-323-555-0001",
+    "test_case": "special_characters",
+    "expected_confidence": 0.75,
+    "validation_notes": "Organization name with special characters"
+  },
+  {
+    "organization_name": "Very Long Organization Name That Goes On And On And Contains Multiple Words And Descriptive Terms",
+    "city": "Chicago",
+    "state": "IL",
+    "phone": "+1-312-555-0002",
+    "test_case": "long_name",
+    "expected_confidence": 0.70,
+    "validation_notes": "Unusually long organization name"
+  },
+  {
+    "organization_name": "123 Numeric Corp 456",
+    "city": "Houston",
+    "state": "TX",
+    "phone": "+1-713-555-0003",
+    "test_case": "numeric_in_name",
+    "expected_confidence": 0.65,
+    "validation_notes": "Organization name with numbers"
+  },
+  {
+    "organization_name": "Test Corp",
+    "city": "INVALID_CITY_NAME_123",
+    "state": "ZZ",
+    "phone": "not-a-phone-number",
+    "website": "invalid-url",
+    "test_case": "invalid_data_formats",
+    "expected_confidence": 0.30,
+    "validation_notes": "Invalid data formats in multiple fields"
+  },
+  {
+    "organization_name": "Duplicate Test Corp",
+    "city": "Phoenix",
+    "state": "AZ",
+    "phone": "+1-602-555-0004",
+    "test_case": "potential_duplicate_1",
+    "expected_confidence": 0.80,
+    "validation_notes": "First instance of potential duplicate"
+  },
+  {
+    "organization_name": "Duplicate Test Corp",
+    "city": "Phoenix",
+    "state": "AZ",
+    "phone": "+1-602-555-0004",
+    "test_case": "potential_duplicate_2",
+    "expected_confidence": 0.80,
+    "validation_notes": "Exact duplicate of previous entry"
+  },
+  {
+    "organization_name": "Unicode Test Corp™",
+    "city": "San Francisco",
+    "state": "CA",
+    "phone": "+1-415-555-0005",
+    "test_case": "unicode_characters",
+    "expected_confidence": 0.72,
+    "validation_notes": "Organization name with Unicode characters"
+  },
+  {
+    "organization_name": "Multi\nLine\nCorp",
+    "city": "Seattle",
+    "state": "WA",
+    "phone": "+1-206-555-0006",
+    "test_case": "multiline_text",
+    "expected_confidence": 0.40,
+    "validation_notes": "Organization name with newline characters"
+  },
+  {
+    "organization_name": "  Whitespace Corp  ",
+    "city": "  Boston  ",
+    "state": " MA ",
+    "phone": " +1-617-555-0007 ",
+    "test_case": "leading_trailing_whitespace",
+    "expected_confidence": 0.78,
+    "validation_notes": "Fields with leading/trailing whitespace"
+  },
+  {
+    "organization_name": "NULL Corp",
+    "city": null,
+    "state": null,
+    "phone": null,
+    "website": null,
+    "test_case": "null_values",
+    "expected_confidence": 0.25,
+    "validation_notes": "Null values in optional fields"
+  },
+  {
+    "organization_name": "Case sensitive corp",
+    "city": "denver",
+    "state": "co",
+    "phone": "+1-303-555-0008",
+    "test_case": "case_sensitivity",
+    "expected_confidence": 0.75,
+    "validation_notes": "Mixed case sensitivity in fields"
+  },
+  {
+    "organization_name": "International Corp",
+    "city": "Toronto",
+    "state": "ON",
+    "phone": "+1-416-555-0009",
+    "test_case": "international_data",
+    "expected_confidence": 0.60,
+    "validation_notes": "Canadian address (international)"
+  },
+  {
+    "organization_name": "SQL'; DROP TABLE test;--",
+    "city": "Dallas",
+    "state": "TX",
+    "phone": "+1-214-555-0010",
+    "test_case": "sql_injection_attempt",
+    "expected_confidence": 0.35,
+    "validation_notes": "Potential SQL injection in organization name"
+  },
+  {
+    "organization_name": "<script>alert('xss')</script> Corp",
+    "city": "Miami",
+    "state": "FL",
+    "phone": "+1-305-555-0011",
+    "test_case": "xss_attempt",
+    "expected_confidence": 0.30,
+    "validation_notes": "Potential XSS in organization name"
+  },
+  {
+    "organization_name": "Emoji Test Corp 🏥💊🩺",
+    "city": "Portland",
+    "state": "OR",
+    "phone": "+1-503-555-0012",
+    "test_case": "emoji_characters",
+    "expected_confidence": 0.68,
+    "validation_notes": "Organization name with emoji characters"
+  },
+  {
+    "organization_name": "Very Large Dataset Corp",
+    "city": "Las Vegas",
+    "state": "NV",
+    "phone": "+1-702-555-0013",
+    "description": "A".repeat(10000),
+    "test_case": "large_field_data",
+    "expected_confidence": 0.77,
+    "validation_notes": "Entry with very large description field"
+  },
+  {
+    "organization_name": "Missing State Corp",
+    "city": "Memphis",
+    "phone": "+1-901-555-0014",
+    "test_case": "missing_state",
+    "expected_confidence": 0.55,
+    "validation_notes": "Missing state field"
+  },
+  {
+    "organization_name": "Comma, Corp & Associates, LLC",
+    "city": "Nashville",
+    "state": "TN",
+    "phone": "+1-615-555-0015",
+    "test_case": "comma_in_name",
+    "expected_confidence": 0.79,
+    "validation_notes": "Organization name with commas (CSV parsing test)"
+  }
+]

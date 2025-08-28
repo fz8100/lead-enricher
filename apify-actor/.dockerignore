@@ -1,0 +1,59 @@
+# Dependencies (will be installed in Docker)
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Development files
+.git/
+.gitignore
+.dockerignore
+*.md
+README*
+
+# Build artifacts
+dist/
+coverage/
+.nyc_output/
+
+# Environment files
+.env*
+
+# IDE files
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Logs
+logs/
+*.log
+
+# Testing
+jest.config.js
+**/*.test.ts
+**/*.spec.ts
+src/test-setup.ts
+
+# Development configuration
+.eslintrc.js
+.prettierrc.js
+nodemon.json
+tsconfig.json
+
+# Apify development storage
+.apify/
+apify_storage/
+
+# Cache directories
+.cache/
+.eslintcache
+.jest-cache/
+
+# Temporary files
+tmp/
+temp/

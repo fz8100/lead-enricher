@@ -167,9 +167,13 @@ export default function FileUpload({ onJobCreated }: FileUploadProps): JSX.Eleme
 
       // Call the callback with the job ID
       if (response.success && response.jobId) {
+        // Log Apify integration details if available
+        if (response.apifyRunId) {
+          // Job created with Apify integration - logging removed for production
+        }
         onJobCreated(response.jobId);
       } else {
-        throw new Error(response.error || 'Job creation failed');
+        throw new Error(response.error ?? 'Job creation failed');
       }
 
     } catch (error) {
@@ -277,7 +281,7 @@ export default function FileUpload({ onJobCreated }: FileUploadProps): JSX.Eleme
         <div className="mt-4 space-y-2">
           {validationErrors.map((error, index) => (
             <div
-              key={index}
+              key={`validation-error-${index}`}
               className={`flex items-center space-x-2 p-3 rounded-md text-sm ${
                 error.severity === 'error'
                   ? 'bg-red-50 text-red-700 border border-red-200'
@@ -334,7 +338,7 @@ export default function FileUpload({ onJobCreated }: FileUploadProps): JSX.Eleme
         {selectedFile && !uploadState.isUploading && !uploadState.success && (
           <>
             <button
-              onClick={handleUpload}
+              onClick={() => void handleUpload()}
               disabled={
                 uploadState.isUploading || 
                 validationErrors.some(error => error.severity === 'error')
@@ -368,6 +372,7 @@ export default function FileUpload({ onJobCreated }: FileUploadProps): JSX.Eleme
               <li>• Healthcare industry leads preferred</li>
               <li>• Maximum file size: 10MB</li>
               <li>• UTF-8 encoding recommended</li>
+              <li>• Processing powered by Apify actors for reliable data scraping</li>
             </ul>
           </div>
         </div>

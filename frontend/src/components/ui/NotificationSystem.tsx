@@ -3,7 +3,8 @@
  * Healthcare-appropriate toast notifications and user feedback
  */
 
-import React, { useState, useEffect, createContext, useContext, ReactNode } from 'react';
+import { useState, useEffect, createContext, useContext } from 'react';
+import type { ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import {
   CheckCircle2,
@@ -12,11 +13,6 @@ import {
   X,
   AlertTriangle,
   Loader,
-  ExternalLink,
-  Clock,
-  RefreshCw,
-  HelpCircle,
-  Shield,
   Zap
 } from 'lucide-react';
 import { cn } from '@/utils';
@@ -230,9 +226,9 @@ function Toast({ notification, onDismiss, className }: ToastProps) {
       case 'loading':
         return <Loader className="w-5 h-5 text-blue-500 animate-spin" />;
       case 'healthcare':
-        return <Shield className="w-5 h-5 text-green-600" />;
+        return <CheckCircle2 className="w-5 h-5 text-green-600" />;
       case 'security':
-        return <Shield className="w-5 h-5 text-red-600" />;
+        return <AlertTriangle className="w-5 h-5 text-red-600" />;
       case 'performance':
         return <Zap className="w-5 h-5 text-purple-500" />;
       default:

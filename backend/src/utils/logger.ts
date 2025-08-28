@@ -551,7 +551,7 @@ export const createRequestLogger = () => {
             statusCode: res.statusCode,
             duration
           },
-          user: req.user ? { id: req.user.id, email: req.user.email } : undefined,
+          user: req.user ? { id: String(req.user.id), email: req.user.email ? String(req.user.email) : undefined } : undefined,
           ip: req.ip || req.connection.remoteAddress,
           userAgent: req.get('User-Agent')
         });

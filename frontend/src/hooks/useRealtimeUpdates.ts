@@ -6,13 +6,16 @@
 import { useEffect, useState, useRef, useCallback } from 'react';
 import { io, Socket } from 'socket.io-client';
 import { toast } from 'react-hot-toast';
-import { 
-  WebSocketEvent, 
+import type { 
   ProgressUpdateEvent, 
   ErrorNotificationEvent, 
   JobStatusEvent,
-  JobProgressResponse 
+  JobProgressResponse,
+  ApifyProgressEvent,
+  ApifyStatusEvent,
+  ApifyErrorEvent
 } from '../types';
+import type { ProgressUpdate } from '../types/job.types';
 
 interface WebSocketConfig {
   url?: string;
@@ -154,10 +157,11 @@ export function useWebSocket(config: WebSocketConfig = {}) {
   };
 }
 
-// Hook for job progress updates
+// Hook for job progress updates (enhanced for Apify)
 export function useJobProgress(jobId?: number) {
   const { socket, connected } = useWebSocket();
-  const [progress, setProgress] = useState<JobProgressResponse['progress'] | null>(null);
+  const [progress, setProgress] = useState<JobProgressResponse | null>(null);
+  const [apifyProgress, setApifyProgress] = useState<any>(null);
   const [isLoading, setIsLoading] = useState(false);
 
   useEffect(() => {
@@ -166,15 +170,49 @@ export function useJobProgress(jobId?: number) {
     setIsLoading(true);
 
     const handleProgressUpdate = (event: ProgressUpdateEvent) => {
-      if (event.jobId === jobId) {
-        setProgress(event.data);
+      if (event.jobId === jobId.toString()) {
+        const progressData = event.data as unknown as ProgressUpdate;
+        const calculatedProgress = progressData.totalRecords > 0 
+          ? Math.round((progressData.processedRecords / progressData.totalRecords) * 100) 
+          : 0;
+        setProgress({
+          jobId: progressData.jobId.toString(),
+          status: 'running' as const,
+          progress: calculatedProgress,
+          processedRecords: progressData.processedRecords,
+          totalRecords: progressData.totalRecords,
+          currentPhase: 'processing',
+          estimatedTimeRemaining: progressData.estimatedTimeRemaining
+        });
         setIsLoading(false);
       }
     };
 
     const handleJobStatus = (event: JobStatusEvent) => {
-      if (event.jobId === jobId) {
-        if (event.status === 'COMPLETED' || event.status === 'FAILED') {
+      if (event.jobId === jobId.toString()) {
+        if (event.status === 'completed' || event.status === 'failed') {
+          setIsLoading(false);
+        }
+      }
+    };
+
+    const handleApifyProgress = (event: ApifyProgressEvent) => {
+      if (event.jobId === jobId.toString()) {
+        setApifyProgress(event.data);
+        setIsLoading(false);
+      }
+    };
+
+    const handleApifyStatus = (event: ApifyStatusEvent) => {
+      if (event.jobId === jobId.toString()) {
+        setApifyProgress((prev: any) => ({
+          ...prev,
+          status: event.data.newStatus,
+          phase: event.data.phase,
+          message: event.data.message
+        }));
+        
+        if (event.data.newStatus === 'SUCCEEDED' || event.data.newStatus === 'FAILED') {
           setIsLoading(false);
         }
       }
@@ -182,18 +220,24 @@ export function useJobProgress(jobId?: number) {
 
     socket.on('progress_update', handleProgressUpdate);
     socket.on('job_status', handleJobStatus);
+    socket.on('apify_progress', handleApifyProgress);
+    socket.on('apify_status_change', handleApifyStatus);
 
     // Subscribe to updates for this specific job
     socket.emit('subscribe_job', jobId);
+    socket.emit('subscribe_apify_job', jobId);
 
     return () => {
       socket.off('progress_update', handleProgressUpdate);
       socket.off('job_status', handleJobStatus);
+      socket.off('apify_progress', handleApifyProgress);
+      socket.off('apify_status_change', handleApifyStatus);
       socket.emit('unsubscribe_job', jobId);
+      socket.emit('unsubscribe_apify_job', jobId);
     };
   }, [socket, connected, jobId]);
 
-  return { progress, isLoading };
+  return { progress, apifyProgress, isLoading };
 }
 
 // Hook for error notifications
@@ -205,38 +249,51 @@ export function useErrorNotifications() {
 
     const handleError = (event: ErrorNotificationEvent) => {
       const { data } = event;
-      const platform = data.platform ? ` (${data.platform})` : '';
+      const { error } = data;
+      const errorMessage = error?.message || 'Unknown error';
       
-      switch (data.errorType) {
-        case 'scraping_blocked':
-          toast.error(`Scraping blocked${platform}: ${data.message}`, {
-            duration: 5000,
+      toast.error(`Error: ${errorMessage}`, {
+        duration: 4000
+      });
+    };
+
+    const handleApifyError = (event: ApifyErrorEvent) => {
+      const { data } = event;
+      const errorMessage = `Apify Run Error: ${data.error.message}`;
+      
+      switch (data.error.type) {
+        case 'ACTOR_RUN_FAILED':
+          toast.error(`Apify Actor Failed: ${data.error.message}`, {
+            duration: 8000,
             icon: '🚫'
           });
           break;
-        case 'no_match_found':
-          toast(`No match found${platform}: ${data.message}`, {
-            duration: 3000,
-            icon: '❓'
+        case 'TIMEOUT':
+          toast.error(`Apify Run Timed Out: ${data.error.message}`, {
+            duration: 6000,
+            icon: '⏱️'
           });
           break;
-        case 'validation_failed':
-          toast.error(`Validation failed${platform}: ${data.message}`, {
-            duration: 4000,
-            icon: '⚠️'
+        case 'OUT_OF_MEMORY':
+          toast.error(`Apify Run Out of Memory: ${data.error.message}`, {
+            duration: 7000,
+            icon: '💾'
           });
           break;
         default:
-          toast.error(`Error${platform}: ${data.message}`, {
-            duration: 4000
+          toast.error(errorMessage, {
+            duration: 5000,
+            icon: '❌'
           });
       }
     };
 
     socket.on('error_notification', handleError);
+    socket.on('apify_error', handleApifyError);
 
     return () => {
       socket.off('error_notification', handleError);
+      socket.off('apify_error', handleApifyError);
     };
   }, [socket, connected]);
 }
@@ -282,25 +339,25 @@ export function useJobStatusNotifications() {
       const { jobId, status, message } = event;
       
       switch (status) {
-        case 'COMPLETED':
+        case 'completed':
           toast.success(`Job ${jobId} completed successfully!`, {
             duration: 5000,
             icon: '✅'
           });
           break;
-        case 'FAILED':
+        case 'failed':
           toast.error(`Job ${jobId} failed: ${message || 'Unknown error'}`, {
             duration: 8000,
             icon: '❌'
           });
           break;
-        case 'PAUSED':
+        case 'paused':
           toast(`Job ${jobId} has been paused`, {
             duration: 3000,
             icon: '⏸️'
           });
           break;
-        case 'IN_PROGRESS':
+        case 'running':
           toast.success(`Job ${jobId} started processing`, {
             duration: 3000,
             icon: '🚀'
@@ -309,10 +366,50 @@ export function useJobStatusNotifications() {
       }
     };
 
+    const handleApifyStatus = (event: ApifyStatusEvent) => {
+      const { jobId, data } = event;
+      const { newStatus, message } = data;
+      
+      switch (newStatus) {
+        case 'RUNNING':
+          toast.success(`Apify Actor started for Job ${jobId}`, {
+            duration: 4000,
+            icon: '🤖'
+          });
+          break;
+        case 'SUCCEEDED':
+          toast.success(`Apify Actor completed successfully for Job ${jobId}`, {
+            duration: 5000,
+            icon: '✅'
+          });
+          break;
+        case 'FAILED':
+          toast.error(`Apify Actor failed for Job ${jobId}: ${message || 'Unknown error'}`, {
+            duration: 8000,
+            icon: '❌'
+          });
+          break;
+        case 'TIMED-OUT':
+          toast.error(`Apify Actor timed out for Job ${jobId}`, {
+            duration: 7000,
+            icon: '⏱️'
+          });
+          break;
+        case 'ABORTED':
+          toast(`Apify Actor aborted for Job ${jobId}`, {
+            duration: 4000,
+            icon: '⏹️'
+          });
+          break;
+      }
+    };
+
     socket.on('job_status', handleJobStatus);
+    socket.on('apify_status_change', handleApifyStatus);
 
     return () => {
       socket.off('job_status', handleJobStatus);
+      socket.off('apify_status_change', handleApifyStatus);
     };
   }, [socket, connected]);
 }
@@ -332,10 +429,10 @@ export function useSystemHealth() {
     if (!socket || !connected) return;
 
     const handleHealthUpdate = (data: Omit<typeof health, 'lastUpdate'>) => {
-      setHealth(_prev => ({ 
+      setHealth({ 
         ...data, 
         lastUpdate: new Date() 
-      }));
+      });
     };
 
     socket.on('system_health', handleHealthUpdate);
@@ -353,34 +450,169 @@ export function useSystemHealth() {
   return health;
 }
 
+// Hook for Apify run monitoring notifications
+export function useApifyNotifications() {
+  const { socket, connected } = useWebSocket();
+
+  useEffect(() => {
+    if (!socket || !connected) return;
+
+    const handleApifyProgress = (event: ApifyProgressEvent) => {
+      const { data } = event;
+      
+      // Show progress milestones
+      if (data.processedRecords && data.totalRecords) {
+        const progress = Math.round((data.processedRecords / data.totalRecords) * 100);
+        
+        if (progress % 25 === 0 && progress > 0) {
+          toast(`Apify Progress: ${progress}% complete (${data.processedRecords}/${data.totalRecords} records)`, {
+            duration: 3000,
+            icon: '📊'
+          });
+        }
+      }
+    };
+
+    socket.on('apify_progress', handleApifyProgress);
+
+    return () => {
+      socket.off('apify_progress', handleApifyProgress);
+    };
+  }, [socket, connected]);
+}
+
+// Enhanced hook for Apify system monitoring
+export function useApifySystemHealth() {
+  const { socket, connected } = useWebSocket();
+  const [apifyHealth, setApifyHealth] = useState({
+    api: 'unknown' as 'online' | 'offline' | 'unknown',
+    actors: 'unknown' as 'available' | 'limited' | 'unavailable' | 'unknown',
+    datasets: 'unknown' as 'accessible' | 'limited' | 'inaccessible' | 'unknown',
+    rateLimit: 'unknown' as 'normal' | 'warning' | 'critical' | 'unknown',
+    accountUsage: {
+      usedUsd: 0,
+      limitUsd: 0,
+      percentage: 0
+    },
+    lastUpdate: null as Date | null
+  });
+
+  useEffect(() => {
+    if (!socket || !connected) return;
+
+    const handleApifyHealthUpdate = (data: Omit<typeof apifyHealth, 'lastUpdate'>) => {
+      setApifyHealth({ 
+        ...data, 
+        lastUpdate: new Date() 
+      });
+    };
+
+    socket.on('apify_health', handleApifyHealthUpdate);
+    socket.emit('subscribe_apify_health');
+
+    // Request initial health status
+    socket.emit('get_apify_health_status');
+
+    return () => {
+      socket.off('apify_health', handleApifyHealthUpdate);
+      socket.emit('unsubscribe_apify_health');
+    };
+  }, [socket, connected]);
+
+  return apifyHealth;
+}
+
+// Hook for Apify-specific progress tracking
+export function useApifyProgress(runId?: string) {
+  const { socket, connected } = useWebSocket();
+  const [apifyStatus, setApifyStatus] = useState<string | null>(null);
+  const [apifyProgress, setApifyProgress] = useState<any>(null);
+  const [isLoading, setIsLoading] = useState(false);
+
+  useEffect(() => {
+    if (!socket || !connected || !runId) return;
+
+    setIsLoading(true);
+
+    const handleApifyProgress = (event: ApifyProgressEvent) => {
+      if (event.data.runId === runId) {
+        setApifyProgress(event.data);
+        setIsLoading(false);
+      }
+    };
+
+    const handleApifyStatus = (event: ApifyStatusEvent) => {
+      if (event.data.runId === runId) {
+        setApifyStatus(event.data.newStatus);
+        if (event.data.newStatus === 'SUCCEEDED' || event.data.newStatus === 'FAILED') {
+          setIsLoading(false);
+        }
+      }
+    };
+
+    socket.on('apify_progress', handleApifyProgress);
+    socket.on('apify_status_change', handleApifyStatus);
+
+    // Subscribe to Apify run updates
+    socket.emit('subscribe_apify_run', runId);
+
+    return () => {
+      socket.off('apify_progress', handleApifyProgress);
+      socket.off('apify_status_change', handleApifyStatus);
+      socket.emit('unsubscribe_apify_run', runId);
+    };
+  }, [socket, connected, runId]);
+
+  return { apifyStatus, apifyProgress, isLoading };
+}
+
 // Hook for batch progress updates (for multiple jobs)
 export function useBatchProgress(jobIds: number[]) {
   const { socket, connected } = useWebSocket();
-  const [progressMap, setProgressMap] = useState<Record<number, JobProgressResponse['progress']>>({});
+  const [progressMap, setProgressMap] = useState<Record<number, JobProgressResponse>>({});
 
   useEffect(() => {
     if (!socket || !connected || jobIds.length === 0) return;
 
     const handleProgressUpdate = (event: ProgressUpdateEvent) => {
-      if (jobIds.includes(event.jobId)) {
+      const jobIdNum = parseInt(event.jobId);
+      if (jobIds.includes(jobIdNum)) {
         setProgressMap(prev => ({
           ...prev,
-          [event.jobId]: event.data
+          [jobIdNum]: event.data as JobProgressResponse
+        }));
+      }
+    };
+
+    const handleApifyProgress = (event: ApifyProgressEvent) => {
+      const jobIdNum = parseInt(event.jobId);
+      if (jobIds.includes(jobIdNum)) {
+        setProgressMap(prev => ({
+          ...prev,
+          [jobIdNum]: {
+            ...prev[jobIdNum],
+            apifyStatus: event.data.status,
+            apifyPhase: event.data.phase
+          } as JobProgressResponse
         }));
       }
     };
 
     socket.on('progress_update', handleProgressUpdate);
+    socket.on('apify_progress', handleApifyProgress);
 
     // Subscribe to all job updates
     jobIds.forEach(jobId => {
       socket.emit('subscribe_job', jobId);
+      socket.emit('subscribe_apify_job', jobId);
     });
 
     return () => {
       socket.off('progress_update', handleProgressUpdate);
+      socket.off('apify_progress', handleApifyProgress);
       jobIds.forEach(jobId => {
         socket.emit('unsubscribe_job', jobId);
+        socket.emit('unsubscribe_apify_job', jobId);
       });
     };
   }, [socket, connected, jobIds]);

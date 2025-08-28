@@ -2,7 +2,7 @@
  * API utility functions for Lead Enricher
  */
 
-import type { ApiResponse, JobCreateResponse, JobData, JobDetails, ProgressUpdate, AppConfig } from '../types/job.types';
+import type { ApiResponse, JobCreateResponse, JobData, JobDetails, ProgressUpdate, AppConfig, ApifyRunInfo, ApifyLogEntry } from '../types/job.types';
 
 const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || 'http://localhost:3010') + '/api';
 
@@ -91,6 +91,26 @@ export const jobsApi = {
     return apiRequest<ProgressUpdate>(`/jobs/${jobId}/progress`);
   },
 
+  // Get Apify run status
+  async getApifyRunStatus(runId: string): Promise<ApiResponse<ApifyRunInfo>> {
+    return apiRequest<ApifyRunInfo>(`/apify/runs/${runId}/status`);
+  },
+
+  // Get Apify run logs
+  async getApifyRunLogs(runId: string): Promise<ApiResponse<ApifyLogEntry[]>> {
+    return apiRequest<ApifyLogEntry[]>(`/apify/runs/${runId}/logs`);
+  },
+
+  // Get Apify dataset results
+  async getApifyDataset(datasetId: string): Promise<ApiResponse<any[]>> {
+    return apiRequest<any[]>(`/apify/datasets/${datasetId}/items`);
+  },
+
+  // Abort Apify run
+  async abortApifyRun(runId: string): Promise<ApiResponse> {
+    return apiRequest(`/apify/runs/${runId}/abort`, { method: 'POST' });
+  },
+
   // Pause job
   async pauseJob(jobId: number): Promise<ApiResponse> {
     return apiRequest(`/jobs/${jobId}/pause`, { method: 'POST' });
@@ -176,11 +196,74 @@ export const getStatusColor = (status: string): string => {
   }
 };
 
+export const getApifyStatusColor = (status: string): string => {
+  switch (status) {
+    case 'READY':
+      return 'text-gray-600 bg-gray-100';
+    case 'RUNNING':
+      return 'text-blue-600 bg-blue-100';
+    case 'SUCCEEDED':
+      return 'text-green-600 bg-green-100';
+    case 'FAILED':
+      return 'text-red-600 bg-red-100';
+    case 'TIMED-OUT':
+      return 'text-orange-600 bg-orange-100';
+    case 'ABORTED':
+      return 'text-gray-600 bg-gray-200';
+    default:
+      return 'text-gray-600 bg-gray-100';
+  }
+};
+
+export const getApifyPhaseDisplay = (phase: string): string => {
+  switch (phase) {
+    case 'INITIALIZING':
+      return 'Initializing Apify Actor';
+    case 'UPLOADING':
+      return 'Uploading CSV Data';
+    case 'SCRAPING':
+      return 'Scraping Business Data';
+    case 'PROCESSING':
+      return 'Processing Results';
+    case 'COMPLETED':
+      return 'Processing Complete';
+    default:
+      return phase;
+  }
+};
+
+// Apify API functions
+export const apifyApi = {
+  // Get run status
+  async getRunStatus(runId: string): Promise<ApifyRunInfo> {
+    const response = await jobsApi.getApifyRunStatus(runId);
+    return response.data!;
+  },
+
+  // Get run logs
+  async getRunLogs(runId: string): Promise<ApifyLogEntry[]> {
+    const response = await jobsApi.getApifyRunLogs(runId);
+    return response.data || [];
+  },
+
+  // Get dataset results
+  async getDatasetResults(datasetId: string): Promise<any[]> {
+    const response = await jobsApi.getApifyDataset(datasetId);
+    return response.data || [];
+  },
+
+  // Abort run
+  async abortRun(runId: string): Promise<void> {
+    await jobsApi.abortApifyRun(runId);
+  },
+};
+
 // Combined API object for easier access
 export const api = {
   jobs: jobsApi,
   config: configApi,
   health: healthApi,
+  apify: apifyApi,
 };
 
 export { ApiError };

@@ -1,5 +1,17 @@
-// Lead data types
-export interface Lead {
+/**
+ * Frontend TypeScript Type Definitions
+ * Comprehensive types for the Lead Enricher frontend system
+ */
+
+// Import and re-export shared types
+export * from '../../../shared/types/api.types';
+export * from '../../../shared/types/index';
+
+// Import frontend-specific types
+export * from './job.types';
+
+// Frontend-specific lead data interface
+export interface FrontendLead {
   id: string;
   name: string;
   email: string;
@@ -46,8 +58,8 @@ export interface ApiResponse<T> {
   error?: string;
 }
 
-export interface JobResponse extends ApiResponse<ProcessingJob> {}
-export interface LeadsResponse extends ApiResponse<Lead[]> {}
+export type JobResponse = ApiResponse<ProcessingJob>;
+export type LeadsResponse = ApiResponse<Lead[]>;
 
 // Component prop types
 export interface BaseComponentProps {
@@ -82,10 +94,56 @@ export interface AppError {
 }
 
 // WebSocket Event types
-export interface WebSocketEvent {
+export interface WebSocketEvent<T = Record<string, unknown>> {
   type: string;
-  payload: any;
+  payload: T;
   timestamp: string;
+}
+
+// Apify Event types
+export interface ApifyProgressData {
+  runId: string;
+  status: string;
+  phase: string;
+  message: string;
+  processedRecords?: number;
+  totalRecords?: number;
+  estimatedTimeRemaining?: number;
+}
+
+export interface ApifyProgressEvent extends WebSocketEvent<ApifyProgressData> {
+  type: 'apify_progress';
+  jobId: string;
+  data: ApifyProgressData;
+}
+
+export interface ApifyStatusData {
+  runId: string;
+  oldStatus: string;
+  newStatus: string;
+  phase: string;
+  message?: string;
+}
+
+export interface ApifyErrorData {
+  runId: string;
+  error: {
+    type: string;
+    message: string;
+    details?: string;
+  };
+}
+
+export interface ApifyStatusEvent extends WebSocketEvent<ApifyStatusData> {
+  type: 'apify_status_change';
+  jobId: string;
+  data: ApifyStatusData;
+}
+
+export interface ApifyErrorEvent extends WebSocketEvent<ApifyErrorData> {
+  type: 'apify_error';
+  jobId: string;
+  data: ApifyErrorData;
 }
 
 export interface ProgressUpdateEvent extends WebSocketEvent {
@@ -117,28 +175,14 @@ export interface JobProgressResponse {
   totalRecords: number;
   currentPhase?: string;
   estimatedTimeRemaining?: number;
+  apifyRunId?: string;
+  apifyStatus?: string;
+  apifyPhase?: string;
 }
 
-// Job status enum
-export enum JobStatus {
-  PENDING = 'PENDING',
-  IN_PROGRESS = 'IN_PROGRESS',
-  PAUSED = 'PAUSED',
-  COMPLETED = 'COMPLETED',
-  FAILED = 'FAILED'
-}
-
-// Manual review types
-export interface ApolloLeadData {
-  organizationName: string;
-  organizationPhone: string;
-  city: string;
-  state: string;
-  industry?: string;
-  website?: string;
-}
-
-export interface Enrichment {
+// Frontend-specific interfaces extending shared types
+export interface FrontendEnrichment extends Omit<import('../../../shared/types/api.types').Enrichment, 'id' | 'leadId' | 'scrapedAt'> {
+  // Frontend-specific enrichment properties
   googleRating?: number;
   googleReviews?: number;
   yelpRating?: number;
@@ -146,12 +190,12 @@ export interface Enrichment {
   website?: string;
   phone?: string;
   address?: string;
-  platform: Platform;
-  confidence: ConfidenceLevel;
-  matchFactors: MatchFactors;
+  platform: import('../../../shared/types/api.types').Platform;
+  confidence: import('../../../shared/types/api.types').ConfidenceLevel;
+  matchFactors: FrontendMatchFactors;
 }
 
-export interface MatchFactors {
+export interface FrontendMatchFactors {
   nameMatch: number;
   phoneMatch: number;
   addressMatch: number;
@@ -159,17 +203,11 @@ export interface MatchFactors {
   overallScore: number;
 }
 
-export enum Platform {
+// Extend Platform enum for frontend-specific use
+export enum ExtendedPlatform {
   GOOGLE = 'GOOGLE',
   YELP = 'YELP',
   MANUAL = 'MANUAL'
-}
-
-export enum ConfidenceLevel {
-  HIGH = 'high',
-  MEDIUM = 'medium',
-  LOW = 'low',
-  MANUAL_REVIEW = 'manual_review'
 }
 
 // Header props interface

@@ -3,34 +3,87 @@
  */
 
 // API Response types
-export interface ApiResponse<T = any> {
+export interface ApiResponse<T = unknown> {
   success: boolean;
   data?: T;
   error?: string;
   message?: string;
 }
 
-// Job status types
-export type JobStatus = 'PENDING' | 'IN_PROGRESS' | 'PAUSED' | 'COMPLETED' | 'FAILED';
-export type LeadStatus = 'PENDING' | 'PROCESSING' | 'COMPLETED' | 'FAILED';
+// Import shared types
+import type { JobStatus, LeadStatus } from '../../../shared/types/api.types';
 
-// Job data structures
-export interface JobData {
-  id: number;
-  filename: string;
-  status: JobStatus;
-  totalRecords: number;
-  processedRecords: number;
-  successfulMatches: number;
-  failedMatches: number;
-  createdAt: string;
-  updatedAt: string;
+// Apify-specific types
+export type ApifyRunStatus = 'READY' | 'RUNNING' | 'SUCCEEDED' | 'FAILED' | 'TIMED-OUT' | 'ABORTED';
+export type ApifyJobPhase = 'INITIALIZING' | 'UPLOADING' | 'SCRAPING' | 'PROCESSING' | 'COMPLETED';
+
+export interface ApifyRunInfo {
+  id: string;
+  actorId: string;
+  status: ApifyRunStatus;
+  startedAt: string;
+  finishedAt?: string;
+  buildId?: string;
+  exitCode?: number;
+  defaultDatasetId?: string;
+  defaultKeyValueStoreId?: string;
+  usageTotalUsd?: number;
+  stats?: {
+    inputBodyLen?: number;
+    outputBodyLen?: number;
+    memAvgBytes?: number;
+    memMaxBytes?: number;
+    memCurrentBytes?: number;
+    cpuAvgUsage?: number;
+    cpuMaxUsage?: number;
+    cpuCurrentUsage?: number;
+    netRxBytes?: number;
+    netTxBytes?: number;
+    durationMillis?: number;
+    runTimeSecs?: number;
+    metamorph?: number;
+    resurrect?: number;
+  };
+  meta?: {
+    origin?: string;
+    clientIp?: string;
+    userAgent?: string;
+  };
 }
 
-export interface JobDetails extends JobData {
+export interface ApifyProgress {
+  phase: ApifyJobPhase;
+  message: string;
+  processedRecords?: number;
+  totalRecords?: number;
+  estimatedTimeRemaining?: number;
+  errorCount?: number;
+  successCount?: number;
+  currentRecord?: string;
+}
+
+// Frontend job data extending shared job interface
+export interface FrontendJobData extends Omit<import('../../../shared/types/api.types').Job, 'createdAt' | 'updatedAt'> {
+  createdAt: string; // Frontend uses string dates
+  updatedAt: string; // Frontend uses string dates
+  apifyRunId?: string;
+  apifyStatus?: ApifyRunStatus;
+  apifyProgress?: ApifyProgress;
+}
+
+export interface FrontendJobDetails extends FrontendJobData {
   leads?: LeadSummary[];
   progress?: ProgressMetrics;
   errors?: ErrorSummary[];
+  apifyRunInfo?: ApifyRunInfo;
+  apifyLogs?: ApifyLogEntry[];
+}
+
+export interface ApifyLogEntry {
+  time: string;
+  level: 'DEBUG' | 'INFO' | 'WARNING' | 'ERROR' | 'OFF';
+  message: string;
+  data?: Record<string, unknown>;
 }
 
 export interface LeadSummary {
@@ -71,12 +124,15 @@ export interface ProgressUpdate {
   failedMatches: number;
   averageConfidence: number;
   estimatedTimeRemaining?: number;
+  apifyRunId?: string;
+  apifyStatus?: ApifyRunStatus;
+  apifyProgress?: ApifyProgress;
 }
 
 // CSV parsing results
-export interface CsvParseResult {
+export interface CsvParseResult<T = Record<string, unknown>> {
   success: boolean;
-  data?: any[];
+  data?: T[];
   errors?: CsvError[];
   summary?: {
     totalRows: number;
@@ -93,9 +149,11 @@ export interface CsvError {
   severity: 'error' | 'warning';
 }
 
-// Upload response
-export interface JobCreateResponse extends ApiResponse<JobData> {
+// Frontend job creation response extending shared response
+export interface FrontendJobCreateResponse extends ApiResponse<FrontendJobData> {
   jobId: number;
+  apifyRunId?: string;
+  apifyActorTaskId?: string;
 }
 
 // Configuration

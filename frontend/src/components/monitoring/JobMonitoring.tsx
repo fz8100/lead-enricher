@@ -16,13 +16,13 @@ import {
   TrendingUp,
   BarChart3,
   Users,
-  Target
+  Target,
+  Eye
 } from 'lucide-react';
 import { cn } from '@/utils';
 import { format } from 'date-fns';
 import type { JobData, JobDetails } from '@/types/job.types';
 import { ProgressBar, CircularProgress } from '@/components/ui/ProgressVisualization';
-import { useJobProgress, useBatchProgress } from '@/hooks/useRealtimeUpdates';
 
 interface JobMonitoringProps {
   className?: string;
@@ -388,9 +388,6 @@ function JobTable({
           </thead>
           <tbody>
             {jobs.map((job) => {
-              const progress = job.totalRecords > 0 
-                ? (job.processedRecords / job.totalRecords) * 100 
-                : 0;
               const successRate = job.processedRecords > 0 
                 ? (job.successfulMatches / job.processedRecords) * 100 
                 : 0;
@@ -541,9 +538,6 @@ function JobTable({
 // Job Details Panel Component
 function JobDetailsPanel({ job, onClose, className }: JobDetailsPanelProps) {
   if (!job) return null;
-
-  const progress = job.totalRecords > 0 ? (job.processedRecords / job.totalRecords) * 100 : 0;
-  const successRate = job.processedRecords > 0 ? (job.successfulMatches / job.processedRecords) * 100 : 0;
 
   return (
     <div className={cn('healthcare-card', className)}>
@@ -722,7 +716,7 @@ export function JobMonitoring({ className }: JobMonitoringProps) {
           {
             id: 1,
             filename: 'healthcare_leads_batch_1.csv',
-            status: 'COMPLETED',
+            status: 'COMPLETED' as any,
             totalRecords: 1250,
             processedRecords: 1250,
             successfulMatches: 1089,
@@ -733,7 +727,7 @@ export function JobMonitoring({ className }: JobMonitoringProps) {
           {
             id: 2,
             filename: 'medical_practices_california.csv',
-            status: 'IN_PROGRESS',
+            status: 'IN_PROGRESS' as any,
             totalRecords: 850,
             processedRecords: 623,
             successfulMatches: 567,
@@ -745,7 +739,7 @@ export function JobMonitoring({ className }: JobMonitoringProps) {
         
         setJobs(mockJobs);
       } catch (error) {
-        console.error('Failed to load jobs:', error);
+        // Failed to load jobs - error handling to be implemented
       } finally {
         setIsLoading(false);
       }
@@ -766,8 +760,8 @@ export function JobMonitoring({ className }: JobMonitoringProps) {
 
     // Sort jobs
     filtered.sort((a, b) => {
-      let aValue: any = a[sortBy as keyof JobData];
-      let bValue: any = b[sortBy as keyof JobData];
+      let aValue: string | number | Date = a[sortBy as keyof JobData] as string | number | Date;
+      let bValue: string | number | Date = b[sortBy as keyof JobData] as string | number | Date;
       
       if (sortBy === 'createdAt') {
         aValue = new Date(aValue).getTime();
@@ -806,7 +800,7 @@ export function JobMonitoring({ className }: JobMonitoringProps) {
   };
 
   const handleJobAction = async (jobId: number, action: string) => {
-    console.log(`Performing ${action} on job ${jobId}`);
+    // Performing job action - implementation to be added
     
     if (action === 'view') {
       // Load job details
@@ -827,7 +821,7 @@ export function JobMonitoring({ className }: JobMonitoringProps) {
             organizationPhone: '(555) 123-4567',
             city: 'Los Angeles',
             state: 'CA',
-            status: 'COMPLETED',
+            status: 'COMPLETED' as any,
             confidenceScore: 85,
             platforms: ['Google', 'Yelp'],
             requiresReview: false

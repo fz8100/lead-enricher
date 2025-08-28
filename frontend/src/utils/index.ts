@@ -50,8 +50,8 @@ export function formatProgress(current: number, total: number): string {
  * Extract domain from email address
  */
 export function extractDomainFromEmail(email: string): string | null {
-  const match = email.match(/@([^@]+)$/);
-  return match?.[1] || null;
+  const match = /@([^@]+)$/.exec(email);
+  return match?.[1] ?? null;
 }
 
 /**
@@ -90,7 +90,7 @@ export function generateId(): string {
 /**
  * Debounce function
  */
-export function debounce<T extends (...args: any[]) => any>(
+export function debounce<T extends (...args: unknown[]) => unknown>(
   func: T,
   wait: number
 ): (...args: Parameters<T>) => void {
@@ -98,7 +98,7 @@ export function debounce<T extends (...args: any[]) => any>(
   
   return (...args: Parameters<T>) => {
     clearTimeout(timeout);
-    timeout = setTimeout(() => func(...args), wait);
+    timeout = setTimeout(() => { void func(...args); }, wait);
   };
 }
 

@@ -3,13 +3,13 @@
  * Professional error display and recovery for healthcare applications
  */
 
-import React, { useState, useEffect, ReactNode, ErrorInfo } from 'react';
+import { useState } from 'react';
+import type { ReactNode, ErrorInfo } from 'react';
 import {
   AlertTriangle,
   RefreshCw,
   Home,
   Bug,
-  ExternalLink,
   Copy,
   CheckCircle2,
   XCircle,
@@ -19,7 +19,6 @@ import {
   HelpCircle,
   Phone,
   Mail,
-  Shield,
   Clock
 } from 'lucide-react';
 import { cn } from '@/utils';

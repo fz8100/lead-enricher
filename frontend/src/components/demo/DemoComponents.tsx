@@ -230,7 +230,7 @@ function OverviewTab() {
               { name: 'medical_practices_california.csv', status: 'in_progress', progress: 73 },
               { name: 'dental_clinics_texas.csv', status: 'pending', progress: 0 }
             ].map((job, index) => (
-              <div key={index} className="border border-gray-200 rounded-lg p-4">
+              <div key={`job-${index}-${job.name}`} className="border border-gray-200 rounded-lg p-4">
                 <div className="flex items-center justify-between mb-3">
                   <h4 className="font-medium text-gray-900">{job.name}</h4>
                   <StatusIndicator 
@@ -253,9 +253,9 @@ function OverviewTab() {
               { label: 'Scraping Service', status: 'warning' },
               { label: 'Rate Limiting', status: 'success' }
             ].map((item, index) => (
-              <div key={index} className="flex items-center justify-between">
+              <div key={`status-${index}-${item.label}`} className="flex items-center justify-between">
                 <span className="text-sm text-gray-600">{item.label}</span>
-                <StatusIndicator status={item.status as any} label={item.status} />
+                <StatusIndicator status={item.status as 'success' | 'warning' | 'error' | 'info'} label={item.status} />
               </div>
             ))}
           </div>

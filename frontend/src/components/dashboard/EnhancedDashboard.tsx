@@ -34,7 +34,7 @@ interface DashboardProps {
 interface StatCardProps {
   label: string;
   value: string | number;
-  icon: React.ComponentType<any>;
+  icon: React.ComponentType<React.ComponentProps<'svg'>>;
   color: string;
   trend?: {
     value: number;
@@ -145,7 +145,7 @@ function SystemStatus({ health, onRefresh }: SystemStatusProps) {
       }
     };
     
-    return statusMap[key]?.[value] || value;
+    return statusMap[key]?.[value] ?? value;
   };
 
   return (
@@ -388,19 +388,19 @@ export function EnhancedDashboard({ className }: DashboardProps) {
   const handleQuickActions = {
     newUpload: () => {
       // Navigate to upload page or open upload modal
-      console.log('Opening upload interface');
+      // Opening upload interface - action to be implemented
     },
     pauseAll: () => {
       // Pause all active jobs
-      console.log('Pausing all active jobs');
+      // Pausing all active jobs - action to be implemented
     },
     exportRecent: () => {
       // Open export interface
-      console.log('Opening export interface');
+      // Opening export interface - action to be implemented
     },
     viewReports: () => {
       // Navigate to reports/analytics page
-      console.log('Opening reports interface');
+      // Opening reports interface - action to be implemented
     }
   };
 
@@ -459,7 +459,7 @@ export function EnhancedDashboard({ className }: DashboardProps) {
         <div className="space-y-8">
           <SystemStatus 
             health={systemHealth} 
-            onRefresh={handleRefreshHealth} 
+            onRefresh={() => void handleRefreshHealth()} 
           />
           <QuickActions
             onNewUpload={handleQuickActions.newUpload}

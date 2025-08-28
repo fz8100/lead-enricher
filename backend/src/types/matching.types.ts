@@ -15,7 +15,11 @@ export interface MatchingResult {
   processingTime: number;       // milliseconds taken for matching
 }
 
+// ConfidenceLevel type definition
 export type ConfidenceLevel = 'high' | 'medium' | 'low' | 'manual_review';
+
+// Add missing type definitions
+export type DomainMatchType = 'exact' | 'subdomain' | 'none' | 'redirect';
 
 export interface DetailedMatchFactors {
   phoneMatch: PhoneMatchDetails;
@@ -93,7 +97,8 @@ export interface WebsiteMatchDetails {
   validationFlags: string[];   // Issues like "redirect_failed", "domain_parked"
 }
 
-export type DomainMatchType = 'exact' | 'subdomain' | 'redirect' | 'none';
+// Use the shared enum instead
+// DomainMatchType already defined above
 
 // Healthcare-specific pattern matching
 export interface HealthcareMatchingPatterns {

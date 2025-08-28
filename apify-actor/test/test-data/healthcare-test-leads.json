@@ -1,0 +1,208 @@
+[
+  {
+    "organization_name": "Apollo Healthcare Systems",
+    "city": "New York",
+    "state": "NY",
+    "phone": "+1-212-555-0123",
+    "website": "https://apollo-health.com",
+    "industry": "Healthcare",
+    "specialty": "General Practice",
+    "expected_confidence": 0.95,
+    "validation_notes": "Complete data with all fields populated"
+  },
+  {
+    "organization_name": "Mercy General Hospital",
+    "city": "Los Angeles", 
+    "state": "CA",
+    "phone": "+1-323-555-0456",
+    "industry": "Healthcare",
+    "specialty": "Hospital",
+    "expected_confidence": 0.90,
+    "validation_notes": "Hospital should have high online presence"
+  },
+  {
+    "organization_name": "Dr. Sarah Johnson MD",
+    "city": "Chicago",
+    "state": "IL",
+    "phone": "+1-312-555-0789",
+    "industry": "Healthcare",
+    "specialty": "Cardiology",
+    "expected_confidence": 0.75,
+    "validation_notes": "Individual practitioner, may have lower online footprint"
+  },
+  {
+    "organization_name": "Phoenix Medical Center",
+    "city": "Phoenix",
+    "state": "AZ",
+    "website": "https://phoenix-medical.org",
+    "industry": "Healthcare",
+    "specialty": "Multi-specialty",
+    "expected_confidence": 0.80,
+    "validation_notes": "Missing phone but has website"
+  },
+  {
+    "organization_name": "Houston Children's Clinic",
+    "city": "Houston",
+    "state": "TX",
+    "industry": "Healthcare",
+    "specialty": "Pediatrics",
+    "expected_confidence": 0.65,
+    "validation_notes": "Specialized pediatric practice"
+  },
+  {
+    "organization_name": "Miami Dental Associates",
+    "city": "Miami",
+    "state": "FL",
+    "phone": "+1-305-555-1234",
+    "website": "https://miami-dental.com",
+    "industry": "Healthcare",
+    "specialty": "Dentistry",
+    "expected_confidence": 0.85,
+    "validation_notes": "Dental practice with good online presence"
+  },
+  {
+    "organization_name": "Seattle Mental Health Services",
+    "city": "Seattle",
+    "state": "WA",
+    "phone": "+1-206-555-2468",
+    "industry": "Healthcare",
+    "specialty": "Mental Health",
+    "expected_confidence": 0.70,
+    "validation_notes": "Mental health services may have limited online visibility"
+  },
+  {
+    "organization_name": "Boston Eye Care Center",
+    "city": "Boston",
+    "state": "MA",
+    "phone": "+1-617-555-3691",
+    "website": "https://boston-eyecare.net",
+    "industry": "Healthcare",
+    "specialty": "Ophthalmology",
+    "expected_confidence": 0.88,
+    "validation_notes": "Specialty care with established practice"
+  },
+  {
+    "organization_name": "Denver Sports Medicine",
+    "city": "Denver",
+    "state": "CO",
+    "phone": "+1-303-555-4827",
+    "industry": "Healthcare",
+    "specialty": "Sports Medicine",
+    "expected_confidence": 0.82,
+    "validation_notes": "Specialized sports medicine practice"
+  },
+  {
+    "organization_name": "Atlanta Women's Health",
+    "city": "Atlanta",
+    "state": "GA",
+    "website": "https://atlanta-womenshealth.com",
+    "industry": "Healthcare",
+    "specialty": "Women's Health",
+    "expected_confidence": 0.79,
+    "validation_notes": "Women's health specialty practice"
+  },
+  {
+    "organization_name": "Las Vegas Urgent Care",
+    "city": "Las Vegas",
+    "state": "NV",
+    "phone": "+1-702-555-5940",
+    "industry": "Healthcare",
+    "specialty": "Urgent Care",
+    "expected_confidence": 0.73,
+    "validation_notes": "Urgent care typically has good online presence"
+  },
+  {
+    "organization_name": "Portland Family Medicine",
+    "city": "Portland",
+    "state": "OR",
+    "phone": "+1-503-555-6051",
+    "website": "https://portland-family-med.org",
+    "industry": "Healthcare",
+    "specialty": "Family Medicine",
+    "expected_confidence": 0.86,
+    "validation_notes": "Family practice with comprehensive contact info"
+  },
+  {
+    "organization_name": "Nashville Rehabilitation Center",
+    "city": "Nashville",
+    "state": "TN",
+    "phone": "+1-615-555-7162",
+    "industry": "Healthcare",
+    "specialty": "Rehabilitation",
+    "expected_confidence": 0.77,
+    "validation_notes": "Rehabilitation services"
+  },
+  {
+    "organization_name": "San Diego Dermatology Group",
+    "city": "San Diego",
+    "state": "CA",
+    "phone": "+1-619-555-8273",
+    "website": "https://sd-dermatology.com",
+    "industry": "Healthcare",
+    "specialty": "Dermatology",
+    "expected_confidence": 0.91,
+    "validation_notes": "Dermatology practice with strong online presence"
+  },
+  {
+    "organization_name": "Minneapolis Heart Institute",
+    "city": "Minneapolis",
+    "state": "MN",
+    "phone": "+1-612-555-9384",
+    "website": "https://minneapolis-heart.org",
+    "industry": "Healthcare",
+    "specialty": "Cardiology",
+    "expected_confidence": 0.93,
+    "validation_notes": "Specialized cardiac institute"
+  },
+  {
+    "organization_name": "Orlando Pediatric Surgery",
+    "city": "Orlando",
+    "state": "FL",
+    "phone": "+1-407-555-0495",
+    "industry": "Healthcare",
+    "specialty": "Pediatric Surgery",
+    "expected_confidence": 0.69,
+    "validation_notes": "Highly specialized pediatric surgery"
+  },
+  {
+    "organization_name": "Salt Lake Orthopedics",
+    "city": "Salt Lake City",
+    "state": "UT",
+    "website": "https://slc-ortho.com",
+    "industry": "Healthcare",
+    "specialty": "Orthopedics",
+    "expected_confidence": 0.78,
+    "validation_notes": "Orthopedic practice, missing phone"
+  },
+  {
+    "organization_name": "Richmond Gastroenterology",
+    "city": "Richmond",
+    "state": "VA",
+    "phone": "+1-804-555-1506",
+    "industry": "Healthcare",
+    "specialty": "Gastroenterology",
+    "expected_confidence": 0.74,
+    "validation_notes": "GI specialty practice"
+  },
+  {
+    "organization_name": "Tucson Pain Management",
+    "city": "Tucson",
+    "state": "AZ",
+    "phone": "+1-520-555-2617",
+    "website": "https://tucson-pain.net",
+    "industry": "Healthcare",
+    "specialty": "Pain Management",
+    "expected_confidence": 0.81,
+    "validation_notes": "Pain management specialty"
+  },
+  {
+    "organization_name": "Buffalo General Surgery",
+    "city": "Buffalo",
+    "state": "NY",
+    "phone": "+1-716-555-3728",
+    "industry": "Healthcare",
+    "specialty": "General Surgery",
+    "expected_confidence": 0.76,
+    "validation_notes": "General surgery practice"
+  }
+]

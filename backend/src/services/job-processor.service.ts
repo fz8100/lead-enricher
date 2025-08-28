@@ -752,6 +752,31 @@ export class JobProcessorService {
         }
       });
 
+      // Automatically export CSV file to exports folder
+      try {
+        const exportService = new ExportService();
+        const exportResult = await exportService.exportJobResults(jobId, {
+          includeOriginalColumns: true,
+          includeEnrichmentColumns: true,
+          includeMetadataColumns: true,
+          format: 'csv'
+        });
+
+        logger.info('Job export automatically saved', {
+          jobId,
+          filename: exportResult.filename,
+          filePath: exportResult.filePath,
+          totalRecords: exportResult.totalRecords,
+          enrichedRecords: exportResult.enrichedRecords
+        });
+      } catch (exportError) {
+        // Log export error but don't fail the job completion
+        logger.error('Failed to automatically export job results', {
+          jobId,
+          error: exportError instanceof Error ? exportError.message : 'Unknown export error'
+        });
+      }
+
       // Send final progress update
       await this.sendProgressUpdate(jobId, 'complete', leads.length, leads.length);
 

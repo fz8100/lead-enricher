@@ -1,0 +1,203 @@
+{
+  "title": "Lead Enricher Actor Input Schema",
+  "description": "Input schema for the Lead Enricher Actor that processes Apollo CSV data and enriches with business information",
+  "type": "object",
+  "schemaVersion": 1,
+  "properties": {
+    "csvData": {
+      "title": "CSV Data",
+      "type": "string",
+      "description": "Base64 encoded CSV data from Apollo.io export containing lead information",
+      "example": "aW5kdXN0cnksZmlyc3RfbmFtZSxsYXN0X25hbWU...",
+      "editor": "textarea"
+    },
+    "jobId": {
+      "title": "Job ID",
+      "type": "string",
+      "description": "Unique identifier for this enrichment job (used for tracking and callbacks)",
+      "example": "job_12345_enrichment",
+      "minLength": 1,
+      "maxLength": 100
+    },
+    "webhookUrl": {
+      "title": "Webhook URL",
+      "type": "string",
+      "description": "Optional webhook URL to receive progress updates and completion notifications",
+      "format": "uri",
+      "example": "https://your-api.com/webhooks/apify-progress"
+    },
+    "config": {
+      "title": "Scraping Configuration",
+      "type": "object",
+      "description": "Configuration settings for the scraping process",
+      "properties": {
+        "maxConcurrentRequests": {
+          "title": "Max Concurrent Requests",
+          "type": "integer",
+          "description": "Maximum number of concurrent scraping requests",
+          "default": 10,
+          "minimum": 1,
+          "maximum": 50
+        },
+        "requestDelayMin": {
+          "title": "Min Request Delay (ms)",
+          "type": "integer",
+          "description": "Minimum delay between requests in milliseconds",
+          "default": 1000,
+          "minimum": 100,
+          "maximum": 10000
+        },
+        "requestDelayMax": {
+          "title": "Max Request Delay (ms)",
+          "type": "integer",
+          "description": "Maximum delay between requests in milliseconds",
+          "default": 3000,
+          "minimum": 500,
+          "maximum": 20000
+        },
+        "enableResidentialProxies": {
+          "title": "Enable Residential Proxies",
+          "type": "boolean",
+          "description": "Use residential proxies for better success rates (may increase costs)",
+          "default": true
+        },
+        "confidenceThresholds": {
+          "title": "Confidence Thresholds",
+          "type": "object",
+          "description": "Confidence score thresholds for match validation",
+          "properties": {
+            "high": {
+              "title": "High Confidence Threshold",
+              "type": "number",
+              "description": "Minimum score for high confidence matches (auto-accept)",
+              "default": 85,
+              "minimum": 70,
+              "maximum": 100
+            },
+            "medium": {
+              "title": "Medium Confidence Threshold",
+              "type": "number",
+              "description": "Minimum score for medium confidence matches",
+              "default": 70,
+              "minimum": 50,
+              "maximum": 85
+            },
+            "low": {
+              "title": "Low Confidence Threshold",
+              "type": "number",
+              "description": "Minimum score for low confidence matches (manual review)",
+              "default": 50,
+              "minimum": 30,
+              "maximum": 70
+            }
+          },
+          "required": ["high", "medium", "low"]
+        },
+        "retrySettings": {
+          "title": "Retry Settings",
+          "type": "object",
+          "description": "Configuration for request retries on failures",
+          "properties": {
+            "maxRetries": {
+              "title": "Maximum Retries",
+              "type": "integer",
+              "description": "Maximum number of retry attempts per request",
+              "default": 3,
+              "minimum": 1,
+              "maximum": 10
+            },
+            "backoffMultiplier": {
+              "title": "Backoff Multiplier",
+              "type": "number",
+              "description": "Exponential backoff multiplier for retries",
+              "default": 2,
+              "minimum": 1.1,
+              "maximum": 5
+            },
+            "initialDelay": {
+              "title": "Initial Retry Delay (ms)",
+              "type": "integer",
+              "description": "Initial delay before first retry in milliseconds",
+              "default": 1000,
+              "minimum": 100,
+              "maximum": 10000
+            }
+          },
+          "required": ["maxRetries", "backoffMultiplier", "initialDelay"]
+        },
+        "enableGooglePlaces": {
+          "title": "Enable Google Places",
+          "type": "boolean",
+          "description": "Enable scraping from Google Places/Maps",
+          "default": true
+        },
+        "enableYelp": {
+          "title": "Enable Yelp",
+          "type": "boolean",
+          "description": "Enable scraping from Yelp",
+          "default": true
+        },
+        "userAgentRotation": {
+          "title": "User Agent Rotation",
+          "type": "boolean",
+          "description": "Rotate user agents to avoid detection",
+          "default": true
+        },
+        "sessionTimeoutMinutes": {
+          "title": "Session Timeout (minutes)",
+          "type": "integer",
+          "description": "Session timeout in minutes for browser instances",
+          "default": 30,
+          "minimum": 5,
+          "maximum": 120
+        }
+      },
+      "required": [
+        "maxConcurrentRequests",
+        "requestDelayMin",
+        "requestDelayMax",
+        "confidenceThresholds",
+        "retrySettings"
+      ]
+    },
+    "processingOptions": {
+      "title": "Processing Options",
+      "type": "object",
+      "description": "Additional processing configuration options",
+      "properties": {
+        "skipDuplicates": {
+          "title": "Skip Duplicate Processing",
+          "type": "boolean",
+          "description": "Skip leads that have already been processed in previous runs",
+          "default": true
+        },
+        "savePartialResults": {
+          "title": "Save Partial Results",
+          "type": "boolean",
+          "description": "Save results incrementally during processing",
+          "default": true
+        },
+        "enableGeocoding": {
+          "title": "Enable Geocoding",
+          "type": "boolean",
+          "description": "Use Google Geocoding API for location validation",
+          "default": true
+        },
+        "maxRecordsToProcess": {
+          "title": "Max Records to Process",
+          "type": "integer",
+          "description": "Maximum number of records to process (0 = no limit)",
+          "default": 0,
+          "minimum": 0,
+          "maximum": 10000
+        }
+      }
+    }
+  },
+  "required": [
+    "csvData",
+    "jobId",
+    "config"
+  ],
+  "additionalProperties": false
+}

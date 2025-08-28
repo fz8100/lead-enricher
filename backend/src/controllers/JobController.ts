@@ -15,7 +15,6 @@ import { JobService } from '../services/JobService';
 import { ExportService } from '../services/export.service';
 import { getWebSocketService } from '../services/websocket.service';
 import {
-  JobResponse,
   JobListResponse,
   JobProgressResponse,
   JobStatsResponse,
@@ -186,7 +185,7 @@ export class JobController {
       });
 
       // Build filter conditions
-      const where: Record<string, any> = {};
+      const where: Record<string, string | Date | number> = {};
       if (status && ['PENDING', 'IN_PROGRESS', 'PAUSED', 'COMPLETED', 'FAILED'].includes(status)) {
         where.status = status;
       }
@@ -215,8 +214,15 @@ export class JobController {
 
       const response: JobListResponse = {
         jobs: jobs.map(job => ({
-          ...job,
-          status: job.status as JobStatus
+          id: job.id,
+          filename: job.filename,
+          status: job.status as JobStatus,
+          totalRecords: job.totalRecords,
+          processedRecords: job.processedRecords,
+          successfulMatches: job.successfulMatches,
+          failedMatches: job.failedMatches,
+          createdAt: job.createdAt,
+          updatedAt: job.updatedAt
         })),
         total,
         page,
@@ -557,7 +563,7 @@ export class JobController {
       logger.info('Getting job logs', { jobId, page, pageSize, level });
 
       // Build filter conditions
-      const where: Record<string, any> = { jobId };
+      const where: Record<string, string | number> = { jobId };
       if (level && ['INFO', 'WARN', 'ERROR', 'DEBUG'].includes(level)) {
         where.level = level;
       }

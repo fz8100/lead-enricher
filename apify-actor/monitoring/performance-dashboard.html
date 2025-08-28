@@ -1,0 +1,730 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Lead Enricher Actor - Performance Dashboard</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/date-fns@2.29.3/index.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #f5f6fa;
+            color: #333;
+        }
+
+        .dashboard-header {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 20px;
+            text-align: center;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+
+        .dashboard-header h1 {
+            font-size: 2.5rem;
+            font-weight: 300;
+            margin-bottom: 10px;
+        }
+
+        .dashboard-header .subtitle {
+            font-size: 1.2rem;
+            opacity: 0.9;
+        }
+
+        .dashboard-container {
+            max-width: 1400px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+
+        .metrics-overview {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            gap: 20px;
+            margin-bottom: 30px;
+        }
+
+        .metric-card {
+            background: white;
+            border-radius: 10px;
+            padding: 25px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+            transition: transform 0.2s ease, box-shadow 0.2s ease;
+        }
+
+        .metric-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 15px rgba(0,0,0,0.15);
+        }
+
+        .metric-value {
+            font-size: 2.5rem;
+            font-weight: bold;
+            color: #2d3748;
+            margin-bottom: 5px;
+        }
+
+        .metric-label {
+            font-size: 1rem;
+            color: #718096;
+            text-transform: uppercase;
+            font-weight: 600;
+            letter-spacing: 0.5px;
+        }
+
+        .metric-change {
+            margin-top: 10px;
+            font-size: 0.9rem;
+            padding: 5px 10px;
+            border-radius: 20px;
+            display: inline-block;
+        }
+
+        .metric-change.positive {
+            background-color: #c6f6d5;
+            color: #22543d;
+        }
+
+        .metric-change.negative {
+            background-color: #fed7d7;
+            color: #742a2a;
+        }
+
+        .metric-change.neutral {
+            background-color: #e2e8f0;
+            color: #4a5568;
+        }
+
+        .charts-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(500px, 1fr));
+            gap: 20px;
+            margin-bottom: 30px;
+        }
+
+        .chart-container {
+            background: white;
+            border-radius: 10px;
+            padding: 25px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        }
+
+        .chart-title {
+            font-size: 1.3rem;
+            font-weight: 600;
+            color: #2d3748;
+            margin-bottom: 20px;
+            text-align: center;
+        }
+
+        .chart-wrapper {
+            position: relative;
+            height: 300px;
+        }
+
+        .status-indicator {
+            display: inline-block;
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            margin-right: 8px;
+        }
+
+        .status-healthy { background-color: #48bb78; }
+        .status-degraded { background-color: #ed8936; }
+        .status-unhealthy { background-color: #f56565; }
+
+        .refresh-controls {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+            padding: 15px;
+            background: white;
+            border-radius: 10px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+
+        .refresh-info {
+            color: #718096;
+            font-size: 0.9rem;
+        }
+
+        .refresh-button {
+            background: #667eea;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 0.9rem;
+            transition: background-color 0.2s ease;
+        }
+
+        .refresh-button:hover {
+            background: #5a67d8;
+        }
+
+        .table-container {
+            background: white;
+            border-radius: 10px;
+            padding: 25px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+            overflow-x: auto;
+        }
+
+        .data-table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+
+        .data-table th {
+            background-color: #edf2f7;
+            color: #4a5568;
+            font-weight: 600;
+            padding: 12px;
+            text-align: left;
+            border-bottom: 2px solid #e2e8f0;
+        }
+
+        .data-table td {
+            padding: 12px;
+            border-bottom: 1px solid #e2e8f0;
+        }
+
+        .data-table tr:hover {
+            background-color: #f7fafc;
+        }
+
+        .loading {
+            text-align: center;
+            color: #718096;
+            padding: 40px;
+        }
+
+        .loading::after {
+            content: '';
+            display: inline-block;
+            width: 20px;
+            height: 20px;
+            border: 2px solid #e2e8f0;
+            border-radius: 50%;
+            border-top-color: #667eea;
+            animation: spin 1s ease-in-out infinite;
+            margin-left: 10px;
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+
+        @media (max-width: 768px) {
+            .dashboard-container {
+                padding: 10px;
+            }
+            
+            .charts-grid {
+                grid-template-columns: 1fr;
+            }
+            
+            .metrics-overview {
+                grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="dashboard-header">
+        <h1>Lead Enricher Actor</h1>
+        <div class="subtitle">Production Performance Dashboard</div>
+    </div>
+
+    <div class="dashboard-container">
+        <div class="refresh-controls">
+            <div class="refresh-info">
+                <span class="status-indicator status-healthy"></span>
+                Last updated: <span id="last-updated">Loading...</span>
+                <span style="margin-left: 20px;">Auto-refresh: <span id="auto-refresh-status">Enabled</span></span>
+            </div>
+            <button class="refresh-button" onclick="refreshDashboard()">Refresh Now</button>
+        </div>
+
+        <div class="metrics-overview">
+            <div class="metric-card">
+                <div class="metric-value" id="success-rate">Loading...</div>
+                <div class="metric-label">Success Rate</div>
+                <div class="metric-change neutral" id="success-rate-change">-</div>
+            </div>
+            
+            <div class="metric-card">
+                <div class="metric-value" id="leads-processed">Loading...</div>
+                <div class="metric-label">Leads Processed (24h)</div>
+                <div class="metric-change neutral" id="leads-processed-change">-</div>
+            </div>
+            
+            <div class="metric-card">
+                <div class="metric-value" id="avg-processing-time">Loading...</div>
+                <div class="metric-label">Avg Processing Time</div>
+                <div class="metric-change neutral" id="avg-processing-time-change">-</div>
+            </div>
+            
+            <div class="metric-card">
+                <div class="metric-value" id="cost-per-lead">Loading...</div>
+                <div class="metric-label">Cost per Lead</div>
+                <div class="metric-change neutral" id="cost-per-lead-change">-</div>
+            </div>
+            
+            <div class="metric-card">
+                <div class="metric-value" id="memory-usage">Loading...</div>
+                <div class="metric-label">Memory Usage</div>
+                <div class="metric-change neutral" id="memory-usage-change">-</div>
+            </div>
+            
+            <div class="metric-card">
+                <div class="metric-value" id="confidence-score">Loading...</div>
+                <div class="metric-label">Avg Confidence Score</div>
+                <div class="metric-change neutral" id="confidence-score-change">-</div>
+            </div>
+        </div>
+
+        <div class="charts-grid">
+            <div class="chart-container">
+                <div class="chart-title">Processing Time Trend (Last 24 Hours)</div>
+                <div class="chart-wrapper">
+                    <canvas id="processing-time-chart"></canvas>
+                </div>
+            </div>
+
+            <div class="chart-container">
+                <div class="chart-title">Success Rate Trend</div>
+                <div class="chart-wrapper">
+                    <canvas id="success-rate-chart"></canvas>
+                </div>
+            </div>
+
+            <div class="chart-container">
+                <div class="chart-title">Confidence Score Distribution</div>
+                <div class="chart-wrapper">
+                    <canvas id="confidence-distribution-chart"></canvas>
+                </div>
+            </div>
+
+            <div class="chart-container">
+                <div class="chart-title">Platform Performance Comparison</div>
+                <div class="chart-wrapper">
+                    <canvas id="platform-comparison-chart"></canvas>
+                </div>
+            </div>
+        </div>
+
+        <div class="table-container">
+            <div class="chart-title">Recent Actor Runs</div>
+            <div id="recent-runs-loading" class="loading">Loading recent runs...</div>
+            <table class="data-table" id="recent-runs-table" style="display: none;">
+                <thead>
+                    <tr>
+                        <th>Run ID</th>
+                        <th>Status</th>
+                        <th>Start Time</th>
+                        <th>Duration</th>
+                        <th>Leads Processed</th>
+                        <th>Success Rate</th>
+                        <th>Cost</th>
+                    </tr>
+                </thead>
+                <tbody id="recent-runs-body">
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <script>
+        // Dashboard state
+        let dashboardData = {};
+        let charts = {};
+        let refreshInterval;
+
+        // Initialize dashboard
+        document.addEventListener('DOMContentLoaded', function() {
+            initializeDashboard();
+            startAutoRefresh();
+        });
+
+        function initializeDashboard() {
+            console.log('Initializing Lead Enricher Performance Dashboard...');
+            refreshDashboard();
+        }
+
+        function refreshDashboard() {
+            console.log('Refreshing dashboard data...');
+            updateLastRefreshed();
+            
+            // Simulate loading data (in production, this would fetch from Apify API)
+            loadMockData();
+        }
+
+        function loadMockData() {
+            // Simulate API delay
+            setTimeout(() => {
+                dashboardData = generateMockData();
+                updateMetrics();
+                updateCharts();
+                updateRecentRuns();
+            }, 500);
+        }
+
+        function generateMockData() {
+            const now = new Date();
+            const hoursAgo = (hours) => new Date(now.getTime() - hours * 60 * 60 * 1000);
+            
+            return {
+                metrics: {
+                    successRate: 87.3,
+                    leadsProcessed: 1247,
+                    avgProcessingTime: 4.2,
+                    costPerLead: 0.0234,
+                    memoryUsage: 2.1,
+                    confidenceScore: 0.82
+                },
+                changes: {
+                    successRate: 2.1,
+                    leadsProcessed: 156,
+                    avgProcessingTime: -0.3,
+                    costPerLead: -0.0012,
+                    memoryUsage: 0.1,
+                    confidenceScore: 0.03
+                },
+                processingTimeTrend: Array.from({length: 24}, (_, i) => ({
+                    time: hoursAgo(23 - i),
+                    value: 3.5 + Math.random() * 2 + Math.sin(i / 4) * 0.5
+                })),
+                successRateTrend: Array.from({length: 24}, (_, i) => ({
+                    time: hoursAgo(23 - i),
+                    value: 85 + Math.random() * 10 + Math.cos(i / 3) * 3
+                })),
+                confidenceDistribution: {
+                    'Very High (0.9-1.0)': 234,
+                    'High (0.8-0.9)': 456,
+                    'Medium (0.7-0.8)': 312,
+                    'Low (0.5-0.7)': 167,
+                    'Very Low (0-0.5)': 78
+                },
+                platformComparison: {
+                    'Google Places': { successRate: 91.2, avgConfidence: 0.87 },
+                    'Yelp Business': { successRate: 83.4, avgConfidence: 0.78 }
+                },
+                recentRuns: Array.from({length: 10}, (_, i) => ({
+                    id: `run_${Date.now() - i * 3600000}`,
+                    status: Math.random() > 0.15 ? 'SUCCESS' : 'FAILED',
+                    startTime: hoursAgo(i * 2 + Math.random()),
+                    duration: Math.floor(120 + Math.random() * 300), // seconds
+                    leadsProcessed: Math.floor(50 + Math.random() * 200),
+                    successRate: 75 + Math.random() * 20,
+                    cost: Number((0.5 + Math.random() * 2).toFixed(2))
+                }))
+            };
+        }
+
+        function updateMetrics() {
+            const { metrics, changes } = dashboardData;
+
+            document.getElementById('success-rate').textContent = `${metrics.successRate}%`;
+            document.getElementById('leads-processed').textContent = metrics.leadsProcessed.toLocaleString();
+            document.getElementById('avg-processing-time').textContent = `${metrics.avgProcessingTime}s`;
+            document.getElementById('cost-per-lead').textContent = `$${metrics.costPerLead.toFixed(4)}`;
+            document.getElementById('memory-usage').textContent = `${metrics.memoryUsage} GB`;
+            document.getElementById('confidence-score').textContent = metrics.confidenceScore.toFixed(2);
+
+            // Update change indicators
+            updateChangeIndicator('success-rate-change', changes.successRate, '%', 'percentage');
+            updateChangeIndicator('leads-processed-change', changes.leadsProcessed, '', 'absolute');
+            updateChangeIndicator('avg-processing-time-change', changes.avgProcessingTime, 's', 'time');
+            updateChangeIndicator('cost-per-lead-change', changes.costPerLead, '$', 'cost');
+            updateChangeIndicator('memory-usage-change', changes.memoryUsage, 'GB', 'memory');
+            updateChangeIndicator('confidence-score-change', changes.confidenceScore, '', 'confidence');
+        }
+
+        function updateChangeIndicator(elementId, value, suffix, type) {
+            const element = document.getElementById(elementId);
+            const isPositive = value > 0;
+            const isNegative = value < 0;
+            
+            let className = 'metric-change ';
+            let prefix = '';
+            
+            // Determine if positive change is good or bad based on metric type
+            const positiveIsGood = ['percentage', 'absolute', 'confidence'].includes(type);
+            const positiveIsBad = ['time', 'cost', 'memory'].includes(type);
+            
+            if (isPositive) {
+                prefix = '+';
+                className += positiveIsGood ? 'positive' : positiveIsBad ? 'negative' : 'neutral';
+            } else if (isNegative) {
+                className += positiveIsGood ? 'negative' : positiveIsBad ? 'positive' : 'neutral';
+            } else {
+                className += 'neutral';
+            }
+            
+            element.className = className;
+            element.textContent = `${prefix}${Math.abs(value).toFixed(type === 'cost' ? 4 : 1)}${suffix}`;
+        }
+
+        function updateCharts() {
+            createProcessingTimeChart();
+            createSuccessRateChart();
+            createConfidenceDistributionChart();
+            createPlatformComparisonChart();
+        }
+
+        function createProcessingTimeChart() {
+            const ctx = document.getElementById('processing-time-chart').getContext('2d');
+            
+            if (charts.processingTime) {
+                charts.processingTime.destroy();
+            }
+            
+            charts.processingTime = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: dashboardData.processingTimeTrend.map(d => 
+                        d.time.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })
+                    ),
+                    datasets: [{
+                        label: 'Processing Time (seconds)',
+                        data: dashboardData.processingTimeTrend.map(d => d.value),
+                        borderColor: '#667eea',
+                        backgroundColor: 'rgba(102, 126, 234, 0.1)',
+                        borderWidth: 2,
+                        fill: true,
+                        tension: 0.4
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            display: false
+                        }
+                    },
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            title: {
+                                display: true,
+                                text: 'Seconds'
+                            }
+                        },
+                        x: {
+                            title: {
+                                display: true,
+                                text: 'Time'
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        function createSuccessRateChart() {
+            const ctx = document.getElementById('success-rate-chart').getContext('2d');
+            
+            if (charts.successRate) {
+                charts.successRate.destroy();
+            }
+            
+            charts.successRate = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: dashboardData.successRateTrend.map(d => 
+                        d.time.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })
+                    ),
+                    datasets: [{
+                        label: 'Success Rate (%)',
+                        data: dashboardData.successRateTrend.map(d => d.value),
+                        borderColor: '#48bb78',
+                        backgroundColor: 'rgba(72, 187, 120, 0.1)',
+                        borderWidth: 2,
+                        fill: true,
+                        tension: 0.4
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            display: false
+                        }
+                    },
+                    scales: {
+                        y: {
+                            min: 0,
+                            max: 100,
+                            title: {
+                                display: true,
+                                text: 'Percentage'
+                            }
+                        },
+                        x: {
+                            title: {
+                                display: true,
+                                text: 'Time'
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        function createConfidenceDistributionChart() {
+            const ctx = document.getElementById('confidence-distribution-chart').getContext('2d');
+            
+            if (charts.confidenceDistribution) {
+                charts.confidenceDistribution.destroy();
+            }
+            
+            const data = dashboardData.confidenceDistribution;
+            
+            charts.confidenceDistribution = new Chart(ctx, {
+                type: 'doughnut',
+                data: {
+                    labels: Object.keys(data),
+                    datasets: [{
+                        data: Object.values(data),
+                        backgroundColor: [
+                            '#48bb78',
+                            '#68d391',
+                            '#ed8936',
+                            '#f6ad55',
+                            '#f56565'
+                        ],
+                        borderWidth: 2,
+                        borderColor: '#fff'
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            position: 'bottom'
+                        }
+                    }
+                }
+            });
+        }
+
+        function createPlatformComparisonChart() {
+            const ctx = document.getElementById('platform-comparison-chart').getContext('2d');
+            
+            if (charts.platformComparison) {
+                charts.platformComparison.destroy();
+            }
+            
+            const platforms = Object.keys(dashboardData.platformComparison);
+            const successRates = platforms.map(p => dashboardData.platformComparison[p].successRate);
+            const confidenceScores = platforms.map(p => dashboardData.platformComparison[p].avgConfidence * 100);
+            
+            charts.platformComparison = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: platforms,
+                    datasets: [{
+                        label: 'Success Rate (%)',
+                        data: successRates,
+                        backgroundColor: 'rgba(102, 126, 234, 0.7)',
+                        borderColor: '#667eea',
+                        borderWidth: 1
+                    }, {
+                        label: 'Avg Confidence (%)',
+                        data: confidenceScores,
+                        backgroundColor: 'rgba(72, 187, 120, 0.7)',
+                        borderColor: '#48bb78',
+                        borderWidth: 1
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            position: 'top'
+                        }
+                    },
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            max: 100,
+                            title: {
+                                display: true,
+                                text: 'Percentage'
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        function updateRecentRuns() {
+            const runsData = dashboardData.recentRuns;
+            const tableBody = document.getElementById('recent-runs-body');
+            const loadingDiv = document.getElementById('recent-runs-loading');
+            const table = document.getElementById('recent-runs-table');
+            
+            // Clear existing rows
+            tableBody.innerHTML = '';
+            
+            runsData.forEach(run => {
+                const row = tableBody.insertRow();
+                
+                const statusClass = run.status === 'SUCCESS' ? 'status-healthy' : 'status-unhealthy';
+                
+                row.innerHTML = `
+                    <td>${run.id.slice(-8)}</td>
+                    <td><span class="status-indicator ${statusClass}"></span>${run.status}</td>
+                    <td>${run.startTime.toLocaleString()}</td>
+                    <td>${Math.floor(run.duration / 60)}:${(run.duration % 60).toString().padStart(2, '0')}</td>
+                    <td>${run.leadsProcessed}</td>
+                    <td>${run.successRate.toFixed(1)}%</td>
+                    <td>$${run.cost.toFixed(2)}</td>
+                `;
+            });
+            
+            loadingDiv.style.display = 'none';
+            table.style.display = 'table';
+        }
+
+        function updateLastRefreshed() {
+            const now = new Date();
+            document.getElementById('last-updated').textContent = now.toLocaleString();
+        }
+
+        function startAutoRefresh() {
+            refreshInterval = setInterval(refreshDashboard, 60000); // Refresh every minute
+            document.getElementById('auto-refresh-status').textContent = 'Enabled (1 min)';
+        }
+
+        function stopAutoRefresh() {
+            if (refreshInterval) {
+                clearInterval(refreshInterval);
+                document.getElementById('auto-refresh-status').textContent = 'Disabled';
+            }
+        }
+
+        // Export functions for testing
+        window.dashboardFunctions = {
+            refreshDashboard,
+            startAutoRefresh,
+            stopAutoRefresh
+        };
+    </script>
+</body>
+</html>

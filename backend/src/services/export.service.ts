@@ -3,7 +3,9 @@
  * Generates enriched CSV files with original Apollo data plus scraped enrichments
  */
 
-import Papa from 'papaparse';
+import * as Papa from 'papaparse';
+import * as fs from 'fs/promises';
+import * as path from 'path';
 import { logger } from '../utils/logger';
 import { db } from '../models/database';
 import { 
@@ -28,10 +30,12 @@ export class ExportService {
   public async exportJobResults(
     jobId: number, 
     config: Partial<ExportConfiguration> = {},
-    onProgress?: (processed: number, total: number) => void
+    onProgress?: (processed: number, total: number) => void,
+    webSocketService?: any
   ): Promise<{
     csvContent: string;
     filename: string;
+    filePath: string;
     totalRecords: number;
     enrichedRecords: number;
     exportStats: ExportStats;
@@ -81,11 +85,42 @@ export class ExportService {
         });
       }
 
+      // Send export start notification
+      if (webSocketService) {
+        webSocketService.broadcastToJob(jobId, {
+          type: 'export_started',
+          data: {
+            jobId,
+            totalLeads: job.leads.length,
+            format: exportConfig.format,
+            timestamp: new Date().toISOString()
+          }
+        });
+      }
+
       // Transform leads to export format with progress tracking
       const exportData = await this.transformLeadsToExportFormat(
         job.leads, 
         exportConfig,
-        onProgress
+        (processed: number, total: number) => {
+          if (onProgress) {
+            onProgress(processed, total);
+          }
+          // Send WebSocket progress update
+          if (webSocketService) {
+            webSocketService.broadcastToJob(jobId, {
+              type: 'export_progress',
+              data: {
+                jobId,
+                stage: 'data_transformation',
+                processed,
+                total,
+                progress: Math.round((processed / total) * 100),
+                timestamp: new Date().toISOString()
+              }
+            });
+          }
+        }
       );
 
       // Generate CSV content with memory optimization
@@ -100,9 +135,17 @@ export class ExportService {
       const exportStats = this.calculateExportStatistics(exportData, job.leads);
       const processingTime = Date.now() - startTime;
 
+      // Save CSV file to exports folder
+      const exportsDir = path.join(process.cwd(), 'exports');
+      await fs.mkdir(exportsDir, { recursive: true });
+      
+      const filePath = path.join(exportsDir, filename);
+      await fs.writeFile(filePath, csvContent, 'utf8');
+
       const result = {
         csvContent,
         filename,
+        filePath,
         totalRecords: job.leads.length,
         enrichedRecords: job.leads.filter(lead => lead.enrichments.length > 0).length,
         exportStats: {
@@ -119,8 +162,27 @@ export class ExportService {
         enrichedRecords: result.enrichedRecords,
         csvSizeMB: result.exportStats.csvSizeMB,
         processingTimeMs: processingTime,
-        successRate: Math.round((result.enrichedRecords / result.totalRecords) * 100)
+        successRate: Math.round((result.enrichedRecords / result.totalRecords) * 100),
+        filePath
       });
+
+      // Send export completion notification
+      if (webSocketService) {
+        webSocketService.broadcastToJob(jobId, {
+          type: 'export_completed',
+          data: {
+            jobId,
+            filename: result.filename,
+            filePath: result.filePath,
+            totalRecords: result.totalRecords,
+            enrichedRecords: result.enrichedRecords,
+            csvSizeMB: result.exportStats.csvSizeMB,
+            processingTimeMs: processingTime,
+            successRate: Math.round((result.enrichedRecords / result.totalRecords) * 100),
+            timestamp: new Date().toISOString()
+          }
+        });
+      }
 
       return result;
 
@@ -132,6 +194,20 @@ export class ExportService {
         error: error instanceof Error ? error.message : 'Unknown error',
         stack: error instanceof Error ? error.stack : undefined
       });
+
+      // Send export failure notification
+      if (webSocketService) {
+        webSocketService.broadcastToJob(jobId, {
+          type: 'export_failed',
+          data: {
+            jobId,
+            error: error instanceof Error ? error.message : 'Unknown error',
+            processingTimeMs: processingTime,
+            timestamp: new Date().toISOString()
+          }
+        });
+      }
+
       throw error;
     }
   }

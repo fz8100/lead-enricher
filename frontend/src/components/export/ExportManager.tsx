@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { cn } from '@/utils';
 import { format } from 'date-fns';
+import type { FrontendLead } from '@/types';
 
 export type ExportFormat = 'csv' | 'excel' | 'json';
 export type ColumnCategory = 'original' | 'google' | 'yelp' | 'validation' | 'custom';
@@ -78,7 +79,7 @@ interface FilterPanelProps {
 }
 
 interface PreviewTableProps {
-  data: any[];
+  data: FrontendLead[];
   selectedColumns: string[];
   isLoading: boolean;
 }
@@ -266,10 +267,10 @@ function FilterPanel({
   filters, 
   onFiltersChange, 
   availableIndustries, 
-  availableStatuses 
+  availableStatuses: _availableStatuses 
 }: FilterPanelProps) {
   // TODO: Implement status filtering UI
-  console.log('Available statuses:', availableStatuses);
+  // Available statuses logging removed for production
   
   return (
     <div className="healthcare-card">
@@ -398,10 +399,10 @@ function FilterPanel({
                 <label key={platform.value} className="flex items-center gap-2">
                   <input
                     type="checkbox"
-                    checked={filters.platforms.includes(platform.value as any)}
+                    checked={filters.platforms.includes(platform.value as 'google' | 'yelp' | 'both')}
                     onChange={(e) => {
                       const newPlatforms = e.target.checked
-                        ? [...filters.platforms, platform.value as any]
+                        ? [...filters.platforms, platform.value as 'google' | 'yelp' | 'both']
                         : filters.platforms.filter(p => p !== platform.value);
                       onFiltersChange({ ...filters, platforms: newPlatforms });
                     }}
@@ -431,7 +432,7 @@ function PreviewTable({ data, selectedColumns, isLoading }: PreviewTableProps) {
         </div>
         <div className="healthcare-card-body">
           <div className="space-y-3">
-            {[...Array(5)].map((_, i) => (
+            {Array.from({ length: 5 }, (_, i) => (
               <div key={i} className="loading-skeleton h-8" />
             ))}
           </div>
@@ -473,11 +474,11 @@ function PreviewTable({ data, selectedColumns, isLoading }: PreviewTableProps) {
             </thead>
             <tbody>
               {data.slice(0, 5).map((row, index) => (
-                <tr key={index}>
+                <tr key={`preview-row-${index}`}>
                   {selectedColumns.slice(0, 6).map((column) => (
                     <td key={column} className="text-xs">
-                      {String(row[column] || '').slice(0, 30)}
-                      {String(row[column] || '').length > 30 ? '...' : ''}
+                      {String((row as FrontendLead)[column as keyof FrontendLead] ?? '').slice(0, 30)}
+                      {String((row as FrontendLead)[column as keyof FrontendLead] ?? '').length > 30 ? '...' : ''}
                     </td>
                   ))}
                   {selectedColumns.length > 6 && (
@@ -604,7 +605,7 @@ export function ExportManager({ jobId, className, onClose }: ExportManagerProps)
     preview: true
   });
 
-  const [previewData, setPreviewData] = useState<any[]>([]);
+  const [previewData, setPreviewData] = useState<FrontendLead[]>([]);
   const [isLoadingPreview, setIsLoadingPreview] = useState(false);
   const [exportHistory, setExportHistory] = useState<ExportJob[]>([]);
   const [isExporting, setIsExporting] = useState(false);
@@ -744,7 +745,7 @@ export function ExportManager({ jobId, className, onClose }: ExportManagerProps)
       );
 
     } catch (error) {
-      console.error('Export failed:', error);
+      // Export failed - error handling to be implemented
     } finally {
       setIsExporting(false);
     }
@@ -752,7 +753,7 @@ export function ExportManager({ jobId, className, onClose }: ExportManagerProps)
 
   const handleDownloadExport = (exportJob: ExportJob) => {
     // Simulate download
-    console.log('Downloading export:', exportJob.name);
+    // Downloading export - implementation to be added
   };
 
   const handleDeleteExport = (exportJob: ExportJob) => {

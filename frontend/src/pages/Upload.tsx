@@ -1,6 +1,7 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import FileUpload from '@/components/FileUpload';
+import Navigation from '@/components/layout/Navigation';
 import { Activity, Target, Zap } from 'lucide-react';
 
 // ========================================
@@ -15,7 +16,10 @@ export default function Upload(): JSX.Element {
   };
 
   return (
-    <div className="max-w-4xl mx-auto py-8 px-4 sm:px-6 lg:px-8">
+    <div className="min-h-screen bg-gray-50">
+      <Navigation />
+      
+      <div className="max-w-4xl mx-auto py-8 px-4 sm:px-6 lg:px-8">
       {/* Header */}
       <div className="text-center mb-8">
         <h1 className="text-3xl font-bold text-gray-900 mb-4">
@@ -23,7 +27,7 @@ export default function Upload(): JSX.Element {
         </h1>
         <p className="text-lg text-gray-600 max-w-2xl mx-auto">
           Upload your Apollo.io healthcare leads CSV file to start enriching them with 
-          Google Places and Yelp ratings and review counts.
+          Google Places and Yelp ratings and review counts using Apify&apos;s powerful scraping platform.
         </p>
       </div>
 
@@ -70,8 +74,8 @@ export default function Upload(): JSX.Element {
           />
           <ProcessStep
             step={3}
-            title="Smart Matching"
-            description="Find matching listings on Google Places and Yelp using AI"
+            title="Apify Scraping"
+            description="Use Apify actors to scrape Google Places and Yelp data efficiently"
           />
           <ProcessStep
             step={4}
@@ -79,6 +83,7 @@ export default function Upload(): JSX.Element {
             description="Download enriched CSV with ratings and review counts"
           />
         </div>
+      </div>
       </div>
     </div>
   );

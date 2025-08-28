@@ -1,7 +1,7 @@
 // Shared API types between frontend and backend
 
 // ========================================
-// ENUMS
+// ENUMS - Consistent across all modules
 // ========================================
 export enum JobStatus {
   PENDING = 'PENDING',
@@ -21,6 +21,32 @@ export enum LeadStatus {
 export enum Platform {
   GOOGLE = 'GOOGLE',
   YELP = 'YELP',
+}
+
+export enum ConfidenceLevel {
+  HIGH = 'high',
+  MEDIUM = 'medium',
+  LOW = 'low',
+  MANUAL_REVIEW = 'manual_review',
+}
+
+export enum ScrapingErrorCode {
+  RATE_LIMITED = 'RATE_LIMITED',
+  BLOCKED = 'BLOCKED',
+  NO_RESULTS = 'NO_RESULTS',
+  PARSE_ERROR = 'PARSE_ERROR',
+  NETWORK_ERROR = 'NETWORK_ERROR',
+  INVALID_SEARCH = 'INVALID_SEARCH',
+  TIMEOUT = 'TIMEOUT',
+  CAPTCHA = 'CAPTCHA',
+  PROXY_ERROR = 'PROXY_ERROR',
+}
+
+export enum DomainMatchType {
+  EXACT = 'exact',
+  SUBDOMAIN = 'subdomain',
+  REDIRECT = 'redirect',
+  NONE = 'none',
 }
 
 // ========================================
@@ -97,7 +123,7 @@ export interface ConfidenceScore {
   addressMatch: number;    // 20% weight - 0-20 points
   websiteMatch: number;    // 15% weight - 0-15 points
   totalScore: number;      // 0-100
-  confidenceLevel: 'high' | 'medium' | 'low' | 'manual_review';
+  confidenceLevel: ConfidenceLevel;
 }
 
 // ========================================

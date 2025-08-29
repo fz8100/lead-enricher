@@ -299,7 +299,7 @@ export class AntiDetectionBridge {
    */
   private async executeHttpRequest(
     url: string,
-    proxyInfo: any,
+    proxyInfo: Record<string, unknown>,
     session: any
   ): Promise<{
     success: boolean;
@@ -366,7 +366,7 @@ export class AntiDetectionBridge {
    * Handle detection patterns with appropriate actions
    */
   private async handleDetectionPattern(
-    detectionResult: any,
+    detectionResult: Record<string, unknown>,
     proxyUrl: string,
     platform: 'google' | 'yelp'
   ): Promise<void> {

@@ -674,21 +674,21 @@ async function runAntiDetectionTests(): Promise<void> {
     
     const results = await testSuite.runTests(15); // Test with 15 leads
     
-    console.log('\n' + '='.repeat(80));
-    console.log('ANTI-DETECTION TEST RESULTS SUMMARY');
-    console.log('='.repeat(80));
-    console.log(`Total Tests: ${results.totalTests}`);
-    console.log(`Successful: ${results.successfulTests} (${((results.successfulTests / results.totalTests) * 100).toFixed(1)}%)`);
-    console.log(`Failed: ${results.failedTests} (${((results.failedTests / results.totalTests) * 100).toFixed(1)}%)`);
-    console.log(`Blocked: ${results.blockedTests} (${((results.blockedTests / results.totalTests) * 100).toFixed(1)}%)`);
-    console.log(`Average Response Time: ${results.averageResponseTime.toFixed(0)}ms`);
-    console.log(`Health Status: ${results.healthStatus?.status || 'Unknown'}`);
-    console.log('='.repeat(80));
+    logger.info('ANTI-DETECTION TEST RESULTS SUMMARY', {
+      totalTests: results.totalTests,
+      successful: results.successfulTests,
+      successRate: ((results.successfulTests / results.totalTests) * 100).toFixed(1) + '%',
+      failed: results.failedTests,
+      failureRate: ((results.failedTests / results.totalTests) * 100).toFixed(1) + '%',
+      blocked: results.blockedTests,
+      blockingRate: ((results.blockedTests / results.totalTests) * 100).toFixed(1) + '%',
+      averageResponseTime: results.averageResponseTime.toFixed(0) + 'ms',
+      healthStatus: results.healthStatus?.status || 'Unknown'
+    });
 
     if (results.healthStatus?.recommendations) {
-      console.log('\nRecommendations:');
-      results.healthStatus.recommendations.forEach((rec: string, i: number) => {
-        console.log(`${i + 1}. ${rec}`);
+      logger.info('Anti-Detection Test Recommendations', {
+        recommendations: results.healthStatus.recommendations
       });
     }
 
@@ -705,7 +705,9 @@ async function runAntiDetectionTests(): Promise<void> {
 // Run tests if this file is executed directly
 if (require.main === module) {
   runAntiDetectionTests().catch(error => {
-    console.error('Test execution failed:', error);
+    logger.error('Test execution failed', {
+      error: error instanceof Error ? error.message : String(error)
+    });
     process.exit(1);
   });
 }

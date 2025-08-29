@@ -1,0 +1,12 @@
+{
+  "name": "lead-enricher-actor",
+  "version": "1.0.0",
+  "description": "Lead enrichment actor for healthcare leads",
+  "main": "main.js",
+  "scripts": {
+    "start": "node main.js"
+  },
+  "dependencies": {
+    "apify": "^3.0.0"
+  }
+}

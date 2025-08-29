@@ -339,7 +339,7 @@ function FilterPanel({
             <div className="grid grid-cols-2 gap-2">
               <input
                 type="date"
-                value={filters.dateRange[0]?.toISOString().split('T')[0] || ''}
+                value={filters.dateRange[0]?.toISOString().split('T')[0] ?? ''}
                 onChange={(e) => onFiltersChange({
                   ...filters,
                   dateRange: [e.target.value ? new Date(e.target.value) : null, filters.dateRange[1]]
@@ -349,7 +349,7 @@ function FilterPanel({
               />
               <input
                 type="date"
-                value={filters.dateRange[1]?.toISOString().split('T')[0] || ''}
+                value={filters.dateRange[1]?.toISOString().split('T')[0] ?? ''}
                 onChange={(e) => onFiltersChange({
                   ...filters,
                   dateRange: [filters.dateRange[0], e.target.value ? new Date(e.target.value) : null]
@@ -477,8 +477,8 @@ function PreviewTable({ data, selectedColumns, isLoading }: PreviewTableProps) {
                 <tr key={`preview-row-${index}`}>
                   {selectedColumns.slice(0, 6).map((column) => (
                     <td key={column} className="text-xs">
-                      {String((row as FrontendLead)[column as keyof FrontendLead] ?? '').slice(0, 30)}
-                      {String((row as FrontendLead)[column as keyof FrontendLead] ?? '').length > 30 ? '...' : ''}
+                      {String(row[column as keyof FrontendLead] ?? '').slice(0, 30)}
+                      {String(row[column as keyof FrontendLead] ?? '').length > 30 ? '...' : ''}
                     </td>
                   ))}
                   {selectedColumns.length > 6 && (
@@ -674,22 +674,20 @@ export function ExportManager({ jobId, className, onClose }: ExportManagerProps)
       
       // Mock preview data
       setTimeout(() => {
-        const mockData = [
+        const mockData: FrontendLead[] = [
           {
-            organization_name: 'Smith Medical Practice',
-            organization_phone: '(555) 123-4567',
+            id: '1',
             name: 'Dr. John Smith',
             email: 'doctor@smithmedical.com',
-            city: 'Los Angeles',
-            google_rating: 4.2,
-            google_review_count: 156,
-            google_confidence_score: 85,
-            yelp_rating: 4.0,
-            yelp_review_count: 89,
-            yelp_confidence_score: 78,
-            overall_confidence_score: 81,
-            requires_manual_review: false,
-            processing_status: 'Completed'
+            clinicName: 'Smith Medical Practice',
+            location: 'Los Angeles',
+            googleRating: 4.2,
+            googleReviews: 156,
+            yelpRating: 4.0,
+            yelpReviews: 89,
+            status: 'completed',
+            createdAt: new Date().toISOString(),
+            updatedAt: new Date().toISOString()
           },
           // Add more mock data...
         ];
@@ -744,14 +742,14 @@ export function ExportManager({ jobId, className, onClose }: ExportManagerProps)
         )
       );
 
-    } catch (error) {
+    } catch (_error) {
       // Export failed - error handling to be implemented
     } finally {
       setIsExporting(false);
     }
   };
 
-  const handleDownloadExport = (exportJob: ExportJob) => {
+  const handleDownloadExport = (_exportJob: ExportJob) => {
     // Simulate download
     // Downloading export - implementation to be added
   };
@@ -863,7 +861,9 @@ export function ExportManager({ jobId, className, onClose }: ExportManagerProps)
           <div className="healthcare-card">
             <div className="healthcare-card-body">
               <button
-                onClick={handleStartExport}
+                onClick={() => {
+                  handleStartExport().catch(console.error);
+                }}
                 disabled={isExporting || previewData.length === 0}
                 className="w-full btn-primary flex items-center justify-center gap-2 py-3"
               >

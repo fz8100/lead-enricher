@@ -203,6 +203,7 @@ function Toast({ notification, onDismiss, className }: ToastProps) {
       }, notification.duration);
       return () => clearTimeout(timer);
     }
+    return undefined;
   }, [notification.duration]);
 
   const handleDismiss = () => {
@@ -467,7 +468,7 @@ export const notify = {
     return addNotification({
       type: 'success',
       title,
-      message,
+      message: message ?? '',
       ...options
     });
   },
@@ -477,7 +478,7 @@ export const notify = {
     return addNotification({
       type: 'error',
       title,
-      message,
+      message: message ?? '',
       duration: 8000,
       ...options
     });
@@ -488,7 +489,7 @@ export const notify = {
     return addNotification({
       type: 'warning',
       title,
-      message,
+      message: message ?? '',
       duration: 6000,
       ...options
     });
@@ -499,7 +500,7 @@ export const notify = {
     return addNotification({
       type: 'info',
       title,
-      message,
+      message: message ?? '',
       ...options
     });
   },
@@ -509,7 +510,7 @@ export const notify = {
     return addNotification({
       type: 'loading',
       title,
-      message,
+      message: message || '',
       duration: 0,
       dismissible: false,
       ...options

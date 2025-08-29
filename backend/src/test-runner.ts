@@ -4,31 +4,38 @@
  */
 
 import { runHealthcareMatchingTests } from './tests/matching-system.test';
+import { logger } from './utils/logger';
 
 async function main() {
-  console.log('🚀 Starting Healthcare Lead Enricher Matching System Tests');
-  console.log('📅 Test Date:', new Date().toISOString());
-  console.log('🔧 Environment: Test Mode');
-  console.log('');
+  logger.info('Starting Healthcare Lead Enricher Matching System Tests', {
+    testDate: new Date().toISOString(),
+    environment: 'Test Mode'
+  });
 
   try {
     await runHealthcareMatchingTests();
-    console.log('\n✅ All tests completed successfully!');
+    logger.info('All matching system tests completed successfully');
     process.exit(0);
   } catch (error) {
-    console.error('\n❌ Test execution failed:', error);
+    logger.error('Test execution failed', {
+      error: error instanceof Error ? error.message : String(error)
+    });
     process.exit(1);
   }
 }
 
 // Handle uncaught errors gracefully
 process.on('uncaughtException', (error) => {
-  console.error('💥 Uncaught Exception:', error);
+  logger.error('Uncaught Exception', {
+    error: error instanceof Error ? error.message : String(error)
+  });
   process.exit(1);
 });
 
 process.on('unhandledRejection', (reason) => {
-  console.error('💥 Unhandled Rejection:', reason);
+  logger.error('Unhandled Rejection', {
+    reason: reason instanceof Error ? reason.message : String(reason)
+  });
   process.exit(1);
 });
 

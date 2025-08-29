@@ -4,7 +4,7 @@
  */
 
 import { Actor } from 'apify';
-import { Log } from '@apify/log';
+import { log } from 'apify';
 
 // Simple interfaces for the minimal version
 interface LeadData {
@@ -15,7 +15,7 @@ interface LeadData {
   organization_state?: string;
   phone?: string;
   website?: string;
-  [key: string]: any;
+  [key: string]: string | number | boolean | undefined;
 }
 
 interface MinimalInput {
@@ -28,7 +28,7 @@ interface EnrichmentResult {
   originalLead: LeadData;
   success: boolean;
   error?: string;
-  testData?: any;
+  testData?: Record<string, unknown>;
   processedAt: string;
   confidence: number;
 }
@@ -117,7 +117,8 @@ function formatAsCSV(results: EnrichmentResult[]): string {
  * Main actor entry point
  */
 Actor.main(async (): Promise<void> => {
-  const log = new Log();
+  // Use Apify logging instead of console
+  log.setLevel(log.LEVELS.INFO);
   const startTime = Date.now();
   const runId = `run_${Date.now()}_${Math.random().toString(36).substr(2, 8)}`;
   

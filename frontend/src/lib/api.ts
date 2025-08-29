@@ -154,6 +154,27 @@ export const healthApi = {
   },
 };
 
+// CSV API functions
+export const csvApi = {
+  async validate(file: File): Promise<ApiResponse<any>> {
+    const formData = new FormData();
+    formData.append('file', file);
+
+    const response = await fetch(`${API_BASE_URL}/csv/validate`, {
+      method: 'POST',
+      body: formData,
+    });
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new ApiError(response.status, data.error || 'Validation failed', data);
+    }
+
+    return data;
+  },
+};
+
 // Helper functions
 export const formatFileSize = (bytes: number): string => {
   if (bytes === 0) return '0 Bytes';
@@ -264,6 +285,7 @@ export const api = {
   config: configApi,
   health: healthApi,
   apify: apifyApi,
+  csv: csvApi,
 };
 
 export { ApiError };

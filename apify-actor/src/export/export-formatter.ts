@@ -3,41 +3,15 @@
  * Handles CSV, JSON, and Excel export formatting for enrichment results
  */
 
-import * as Papa from 'papaparse';
-import { ActorOutput, ExportConfiguration } from '../types/actor.types';
+import Papa from 'papaparse';
+import { 
+  ActorOutput, 
+  ExportConfiguration,
+  FormattingOptions,
+  ExportResult,
+  ExportStatistics
+} from '../types/actor.types';
 import { logger } from '../utils/logger';
-
-export interface FormattingOptions {
-  delimiter?: string;
-  quoteStrings?: boolean;
-  escapeFormulaInjection?: boolean;
-  includeHeaders?: boolean;
-  dateFormat?: 'iso' | 'us' | 'eu';
-  numberFormat?: 'decimal' | 'integer';
-  booleanFormat?: 'true_false' | 'yes_no' | '1_0';
-}
-
-export interface ExportResult {
-  content: string;
-  format: string;
-  size: number;
-  recordCount: number;
-  columnCount: number;
-  exportedAt: string;
-}
-
-export interface ExportStatistics {
-  totalRecords: number;
-  enrichedRecords: number;
-  googleMatches: number;
-  yelpMatches: number;
-  multiPlatformMatches: number;
-  highConfidenceRecords: number;
-  mediumConfidenceRecords: number;
-  lowConfidenceRecords: number;
-  averageConfidence: number;
-  processingTime: number;
-}
 
 export class ExportFormatter {
   private defaultFormattingOptions: FormattingOptions = {
@@ -149,7 +123,7 @@ export class ExportFormatter {
         format: 'csv',
         size: Buffer.byteLength(csvContent, 'utf8'),
         recordCount: data.length,
-        columnCount: transformedData.length > 0 ? Object.keys(transformedData[0]).length : 0,
+        columnCount: transformedData.length > 0 ? Object.keys(transformedData[0] ?? {}).length : 0,
         exportedAt: new Date().toISOString()
       };
 
@@ -200,7 +174,7 @@ export class ExportFormatter {
         format: 'json',
         size: Buffer.byteLength(jsonContent, 'utf8'),
         recordCount: data.length,
-        columnCount: transformedData.length > 0 ? Object.keys(transformedData[0]).length : 0,
+        columnCount: transformedData.length > 0 ? Object.keys(transformedData[0] ?? {}).length : 0,
         exportedAt: new Date().toISOString()
       };
 
@@ -365,9 +339,9 @@ export class ExportFormatter {
     data: ActorOutput[],
     config: ExportConfiguration,
     options: FormattingOptions
-  ): Record<string, any>[] {
+  ): Record<string, string | number | boolean>[] {
     return data.map(record => {
-      const transformedRecord: Record<string, any> = {};
+      const transformedRecord: Record<string, string | number | boolean> = {};
 
       // Determine which columns to include
       const columnsToInclude = this.getColumnsToInclude(config, record);
@@ -376,14 +350,20 @@ export class ExportFormatter {
       for (const column of this.columnOrder) {
         if (columnsToInclude.includes(column)) {
           const value = record[column as keyof ActorOutput];
-          transformedRecord[column] = this.formatValue(value, column, options);
+          const formattedValue = this.formatValue(value, column, options);
+          if (formattedValue !== '') {
+            transformedRecord[column] = formattedValue;
+          }
         }
       }
 
       // Add any remaining columns not in predefined order
       for (const [key, value] of Object.entries(record)) {
         if (!this.columnOrder.includes(key) && columnsToInclude.includes(key)) {
-          transformedRecord[key] = this.formatValue(value, key, options);
+          const formattedValue = this.formatValue(value, key, options);
+          if (formattedValue !== '') {
+            transformedRecord[key] = formattedValue;
+          }
         }
       }
 
@@ -439,7 +419,7 @@ export class ExportFormatter {
   /**
    * Format individual values for export
    */
-  private formatValue(value: any, columnName: string, options: FormattingOptions): string {
+  private formatValue(value: unknown, columnName: string, options: FormattingOptions): string {
     if (value === null || value === undefined) {
       return '';
     }

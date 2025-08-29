@@ -11,7 +11,7 @@ export interface ApiResponse<T = unknown> {
 }
 
 // Import shared types
-import type { JobStatus, LeadStatus } from '../../../shared/types/api.types';
+import type { LeadStatus } from '../../../shared/types/api.types';
 
 // Apify-specific types
 export type ApifyRunStatus = 'READY' | 'RUNNING' | 'SUCCEEDED' | 'FAILED' | 'TIMED-OUT' | 'ABORTED';
@@ -63,15 +63,16 @@ export interface ApifyProgress {
 }
 
 // Frontend job data extending shared job interface
-export interface FrontendJobData extends Omit<import('../../../shared/types/api.types').Job, 'createdAt' | 'updatedAt'> {
+export interface FrontendJobData extends Omit<import('../../../shared/types/api.types').Job, 'createdAt' | 'updatedAt' | 'leads'> {
   createdAt: string; // Frontend uses string dates
   updatedAt: string; // Frontend uses string dates
   apifyRunId?: string;
   apifyStatus?: ApifyRunStatus;
   apifyProgress?: ApifyProgress;
+  leads?: import('../../../shared/types/api.types').Lead[]; // Re-add leads with proper typing
 }
 
-export interface FrontendJobDetails extends FrontendJobData {
+export interface FrontendJobDetails extends Omit<FrontendJobData, 'leads'> {
   leads?: LeadSummary[];
   progress?: ProgressMetrics;
   errors?: ErrorSummary[];
@@ -155,6 +156,11 @@ export interface FrontendJobCreateResponse extends ApiResponse<FrontendJobData> 
   apifyRunId?: string;
   apifyActorTaskId?: string;
 }
+
+// Export aliases for commonly used types
+export type JobData = FrontendJobData;
+export type JobDetails = FrontendJobDetails;
+export type JobCreateResponse = FrontendJobCreateResponse;
 
 // Configuration
 export interface AppConfig {

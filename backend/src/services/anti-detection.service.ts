@@ -196,7 +196,7 @@ export class AntiDetectionService {
       await this.applyRateLimiting(context);
 
       // Get current session and user agent
-      const { sessionInfo: _sessionInfo, cookieJar, userAgent } = await this.sessionManager.getCurrentSession(context.platform);
+      const { cookieJar, userAgent } = await this.sessionManager.getCurrentSession(context.platform);
 
       // Generate randomized headers
       const headers = this.generateHeaders(userAgent, context, request.customHeaders);

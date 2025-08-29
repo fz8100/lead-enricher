@@ -21,6 +21,7 @@
     "@types/express-fileupload": "^1.5.1",
     "@types/papaparse": "^5.3.16",
     "agentkeepalive": "^4.6.0",
+    "apify-client": "^2.16.0",
     "axios": "^1.11.0",
     "axios-cookiejar-support": "^6.0.4",
     "cheerio": "^1.1.2",

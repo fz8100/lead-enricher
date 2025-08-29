@@ -154,26 +154,32 @@ export default function FileUpload({ onJobCreated }: FileUploadProps): JSX.Eleme
         }));
       }, 500);
 
-      const response: JobCreateResponse = await jobsApi.createJob(selectedFile);
+      const response = await jobsApi.createJob(selectedFile);
 
       clearInterval(progressInterval);
       
-      setUploadState({
-        isUploading: false,
-        uploadProgress: 100,
-        error: null,
-        success: true,
-      });
-
-      // Call the callback with the job ID
-      if (response.success && response.jobId) {
-        // Log Apify integration details if available
-        if (response.apifyRunId) {
-          // Job created with Apify integration - logging removed for production
+      // Type guard to check if response is a valid JobCreateResponse
+      if (response && typeof response === 'object' && 'success' in response) {
+        const jobResponse = response as JobCreateResponse;
+        
+        if (jobResponse.success && jobResponse.jobId) {
+          setUploadState({
+            isUploading: false,
+            uploadProgress: 100,
+            error: null,
+            success: true,
+          });
+          
+          // Log Apify integration details if available
+          if (jobResponse.apifyRunId) {
+            // Job created with Apify integration - logging removed for production
+          }
+          onJobCreated(jobResponse.jobId);
+        } else {
+          throw new Error(jobResponse.error ?? 'Job creation failed');
         }
-        onJobCreated(response.jobId);
       } else {
-        throw new Error(response.error ?? 'Job creation failed');
+        throw new Error('Invalid response from server');
       }
 
     } catch (error) {

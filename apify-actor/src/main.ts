@@ -8,7 +8,8 @@
  */
 
 import { Actor } from 'apify';
-import { log } from '@apify/log';
+import { log } from 'apify';
+import { logger, generateCorrelationId } from './utils/logger';
 
 import type { 
   ActorInput, 
@@ -17,7 +18,15 @@ import type {
   ScrapingResult,
   ActorOutput,
   ScrapingError,
-  CostMetrics
+  CostMetrics,
+  ProxyConfig,
+  DatasetConfig,
+  GooglePlacesSearchConfig,
+  YelpSearchConfig,
+  ExportConfiguration,
+  ProcessingStatistics,
+  DatasetManager,
+  ExportFormatter
 } from './types/actor.types';
 
 // Import services
@@ -26,8 +35,6 @@ import type { YelpBusinessScraperService } from './scrapers/yelp-business-scrape
 import type { 
   ProxyManager
 } from './proxy';
-import type { DatasetManager } from './export/dataset-manager';
-import type { ExportFormatter } from './export/export-formatter';
 
 interface ActorContext {
   readonly proxyManager: ProxyManager;
@@ -138,13 +145,21 @@ async function validateAndTransformInput(rawInput: unknown): Promise<ActorInput>
  */
 Actor.main(async (): Promise<void> => {
   const startTime = Date.now();
-  const correlationId = `actor_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+  const correlationId = generateCorrelationId();
   
   // Initialize logger first to capture all events
   log.setLevel(log.LEVELS.INFO);
   
   try {
-    log.info('🚀 Starting Lead Enricher Actor', {
+    // Use enhanced logger for healthcare compliance
+    logger.actorStart({
+      correlationId,
+      version: '1.0.0',
+      nodeVersion: process.version,
+      environment: process.env.NODE_ENV || 'production'
+    });
+    
+    logger.info('🚀 Starting Lead Enricher Actor', {
       correlationId,
       version: '1.0.0',
       nodeVersion: process.version,
@@ -310,23 +325,23 @@ async function initializeActorContext(input: ActorInput, correlationId: string):
 /**
  * Placeholder factory functions - these would be implemented by other agents
  */
-function createProxyManager(config: any): ProxyManager {
+function createProxyManager(config: ProxyConfig): ProxyManager {
   throw new Error('ProxyManager implementation required - should be implemented by AGENT 2');
 }
 
-function createDatasetManager(config: any): DatasetManager {
+function createDatasetManager(config: DatasetConfig): DatasetManager {
   throw new Error('DatasetManager implementation required - should be implemented by AGENT 4');
 }
 
-function createGooglePlacesService(proxyManager: ProxyManager, config: any): GooglePlacesScraperService {
+function createGooglePlacesService(proxyManager: ProxyManager, config: GooglePlacesSearchConfig): GooglePlacesScraperService {
   throw new Error('GooglePlacesScraperService implementation required - should be implemented by specialized agent');
 }
 
-function createYelpService(proxyManager: ProxyManager, config: any): YelpBusinessScraperService {
+function createYelpService(proxyManager: ProxyManager, config: YelpSearchConfig): YelpBusinessScraperService {
   throw new Error('YelpBusinessScraperService implementation required - should be implemented by specialized agent');
 }
 
-function createExportFormatter(config: any): ExportFormatter {
+function createExportFormatter(config: ExportConfiguration): ExportFormatter {
   throw new Error('ExportFormatter implementation required - should be implemented by AGENT 4');
 }
 
@@ -521,7 +536,7 @@ async function processSingleLead(
   totalLeads: number,
   correlationId: string
 ): Promise<EnrichmentResult> {
-  const { googlePlacesActor, yelpActor } = context;
+  const { googlePlacesService, yelpService } = context;
   const leadStartTime = Date.now();
   
   log.debug(`🔍 Processing lead ${currentIndex}/${totalLeads}`, {
@@ -742,7 +757,7 @@ async function exportResults(
     
     // Log export summary
     const successfulExports = exportResults.filter(
-      (r: PromiseSettledResult<any>) => r.status === 'fulfilled' && r.value.success
+      (r: PromiseSettledResult<{ format: string; success: boolean; error?: string }>) => r.status === 'fulfilled' && r.value.success
     ).length;
     
     log.info('📊 Export summary', {
@@ -797,7 +812,7 @@ function calculateOverallConfidence(platformResults: ScrapingResult[]): number {
  * Calculate intelligent delay between batches based on error rate and processing performance
  */
 function calculateBatchDelay(
-  batchResults: PromiseSettledResult<any>[],
+  batchResults: PromiseSettledResult<{ success: boolean; result: EnrichmentResult }>[],
   totalErrors: number,
   totalProcessed: number
 ): number {
@@ -806,7 +821,7 @@ function calculateBatchDelay(
   
   // Calculate current error rate
   const currentBatchErrors = batchResults.filter(
-    (r: PromiseSettledResult<any>) => r.status === 'rejected' || 
+    (r: PromiseSettledResult<{ success: boolean; result: EnrichmentResult }>) => r.status === 'rejected' || 
     (r.status === 'fulfilled' && !r.value?.result?.success)
   ).length;
   const currentBatchErrorRate = batchResults.length > 0 ? currentBatchErrors / batchResults.length : 0;
@@ -837,7 +852,7 @@ function calculateBatchDelay(
 /**
  * Generate comprehensive processing statistics with detailed metrics
  */
-function generateProcessingStats(results: EnrichmentResult[], correlationId: string): any {
+function generateProcessingStats(results: EnrichmentResult[], correlationId: string): ProcessingStatistics {
   const total = results.length;
   const successful = results.filter((r: EnrichmentResult) => r.success).length;
   const failed = results.filter((r: EnrichmentResult) => !r.success).length;

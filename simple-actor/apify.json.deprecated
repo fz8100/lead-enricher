@@ -1,0 +1,26 @@
+{
+  "actorSpecification": 1,
+  "name": "lead-enricher-actor",
+  "title": "Lead Enricher Actor",
+  "description": "High-performance Apify actor for lead enrichment and business listing scraping from Google Places and Yelp. Processes Apollo CSV data and enriches with ratings, reviews, and business information.",
+  "version": "1.0.0",
+  "dockerfile": "./Dockerfile",
+  "readme": "./README.md",
+  "input": "./INPUT_SCHEMA.json",
+  "storages": {
+    "dataset": {
+      "actorSpecification": 1,
+      "title": "Enriched Leads Dataset",
+      "description": "Dataset containing enriched lead data with business information from Google Places and Yelp"
+    }
+  },
+  "categories": [
+    "BUSINESS",
+    "SCRAPER"
+  ],
+  "defaultRunOptions": {
+    "build": "latest",
+    "timeoutSecs": 3600,
+    "memoryMbytes": 4096
+  }
+}

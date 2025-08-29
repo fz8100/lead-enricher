@@ -22,6 +22,7 @@ import {
 import { cn } from '@/utils';
 import { format } from 'date-fns';
 import type { JobData, JobDetails } from '@/types/job.types';
+import { JobStatus } from '@/types/index';
 import { ProgressBar, CircularProgress } from '@/components/ui/ProgressVisualization';
 
 interface JobMonitoringProps {
@@ -39,7 +40,7 @@ interface JobTableProps {
 }
 
 interface JobDetailsPanelProps {
-  job: JobDetails | null;
+  job: JobData | null;
   onClose: () => void;
   className?: string;
 }
@@ -67,13 +68,25 @@ interface JobStatsProps {
 function JobStats({ jobs, className }: JobStatsProps) {
   const stats = useMemo(() => {
     const totalJobs = jobs.length;
-    const activeJobs = jobs.filter(job => job.status === 'IN_PROGRESS').length;
-    const completedJobs = jobs.filter(job => job.status === 'COMPLETED').length;
-    const failedJobs = jobs.filter(job => job.status === 'FAILED').length;
+    const activeJobs = jobs.filter(job => 
+      typeof job.status === 'string' && job.status === 'IN_PROGRESS'
+    ).length;
+    const completedJobs = jobs.filter(job => 
+      typeof job.status === 'string' && job.status === 'COMPLETED'
+    ).length;
+    const failedJobs = jobs.filter(job => 
+      typeof job.status === 'string' && job.status === 'FAILED'
+    ).length;
     
-    const totalRecords = jobs.reduce((sum, job) => sum + job.totalRecords, 0);
-    const processedRecords = jobs.reduce((sum, job) => sum + job.processedRecords, 0);
-    const successfulMatches = jobs.reduce((sum, job) => sum + job.successfulMatches, 0);
+    const totalRecords = jobs.reduce((sum, job) => 
+      sum + (typeof job.totalRecords === 'number' ? job.totalRecords : 0), 0
+    );
+    const processedRecords = jobs.reduce((sum, job) => 
+      sum + (typeof job.processedRecords === 'number' ? job.processedRecords : 0), 0
+    );
+    const successfulMatches = jobs.reduce((sum, job) => 
+      sum + (typeof job.successfulMatches === 'number' ? job.successfulMatches : 0), 0
+    );
     
     const successRate = processedRecords > 0 ? (successfulMatches / processedRecords) * 100 : 0;
     const completionRate = totalJobs > 0 ? (completedJobs / totalJobs) * 100 : 0;
@@ -388,8 +401,14 @@ function JobTable({
           </thead>
           <tbody>
             {jobs.map((job) => {
-              const successRate = job.processedRecords > 0 
-                ? (job.successfulMatches / job.processedRecords) * 100 
+              const processedRecords = typeof job.processedRecords === 'number' ? job.processedRecords : 0;
+              const successfulMatches = typeof job.successfulMatches === 'number' ? job.successfulMatches : 0;
+              const totalRecords = typeof job.totalRecords === 'number' ? job.totalRecords : 0;
+              const status = typeof job.status === 'string' ? job.status as JobStatus : JobStatus.PENDING;
+              const filename = typeof job.filename === 'string' ? job.filename : 'Unknown';
+              
+              const successRate = processedRecords > 0 
+                ? (successfulMatches / processedRecords) * 100 
                 : 0;
 
               return (
@@ -410,35 +429,35 @@ function JobTable({
                   
                   <td>
                     <div className="flex items-center gap-3">
-                      {getStatusIcon(job.status)}
+                      {getStatusIcon(status)}
                       <div>
-                        <p className="font-medium text-gray-900">{job.filename}</p>
+                        <p className="font-medium text-gray-900">{filename}</p>
                         <p className="text-sm text-gray-500">#{job.id}</p>
                       </div>
                     </div>
                   </td>
                   
                   <td>
-                    <span className={getStatusColor(job.status)}>
-                      {job.status.replace('_', ' ').toLowerCase()}
+                    <span className={getStatusColor(status)}>
+                      {status.replace('_', ' ').toLowerCase()}
                     </span>
                   </td>
                   
                   <td>
                     <div className="w-32">
                       <ProgressBar
-                        value={job.processedRecords}
-                        max={job.totalRecords}
+                        value={processedRecords}
+                        max={totalRecords}
                         size="sm"
                         showLabel={false}
                         variant={
-                          job.status === 'COMPLETED' ? 'success' :
-                          job.status === 'FAILED' ? 'error' :
-                          job.status === 'IN_PROGRESS' ? 'primary' : 'primary'
+                          status === 'COMPLETED' ? 'success' :
+                          status === 'FAILED' ? 'error' :
+                          status === 'IN_PROGRESS' ? 'primary' : 'primary'
                         }
                       />
                       <div className="text-xs text-gray-500 mt-1">
-                        {job.processedRecords} / {job.totalRecords}
+                        {processedRecords} / {totalRecords}
                       </div>
                     </div>
                   </td>
@@ -446,7 +465,7 @@ function JobTable({
                   <td>
                     <div className="text-center">
                       <p className="font-medium text-gray-900">
-                        {job.totalRecords.toLocaleString()}
+                        {totalRecords.toLocaleString()}
                       </p>
                       <p className="text-xs text-gray-500">records</p>
                     </div>
@@ -462,7 +481,7 @@ function JobTable({
                         {Math.round(successRate)}%
                       </p>
                       <p className="text-xs text-gray-500">
-                        {job.successfulMatches}/{job.processedRecords}
+                        {successfulMatches}/{processedRecords}
                       </p>
                     </div>
                   </td>
@@ -486,7 +505,7 @@ function JobTable({
                         <Eye className="w-4 h-4" />
                       </button>
                       
-                      {job.status === 'COMPLETED' && (
+                      {status === 'COMPLETED' && (
                         <button
                           onClick={() => onJobAction(job.id, 'export')}
                           className="p-1 text-gray-400 hover:text-gray-600 transition-colors"
@@ -496,7 +515,7 @@ function JobTable({
                         </button>
                       )}
                       
-                      {job.status === 'IN_PROGRESS' && (
+                      {status === 'IN_PROGRESS' && (
                         <button
                           onClick={() => onJobAction(job.id, 'pause')}
                           className="p-1 text-gray-400 hover:text-gray-600 transition-colors"
@@ -506,7 +525,7 @@ function JobTable({
                         </button>
                       )}
                       
-                      {job.status === 'PAUSED' && (
+                      {status === 'PAUSED' && (
                         <button
                           onClick={() => onJobAction(job.id, 'resume')}
                           className="p-1 text-gray-400 hover:text-gray-600 transition-colors"
@@ -539,6 +558,20 @@ function JobTable({
 function JobDetailsPanel({ job, onClose, className }: JobDetailsPanelProps) {
   if (!job) return null;
 
+  // Safe access to job properties
+  const safeJob = {
+    id: job.id ?? 0,
+    filename: typeof job.filename === 'string' ? job.filename : 'Unknown',
+    status: typeof job.status === 'string' ? job.status : 'UNKNOWN',
+    createdAt: job.createdAt,
+    processedRecords: typeof job.processedRecords === 'number' ? job.processedRecords : 0,
+    totalRecords: typeof job.totalRecords === 'number' ? job.totalRecords : 0,
+    successfulMatches: typeof job.successfulMatches === 'number' ? job.successfulMatches : 0,
+    failedMatches: typeof job.failedMatches === 'number' ? job.failedMatches : 0,
+    leads: job.leads,
+    progress: (job as any).progress
+  };
+
   return (
     <div className={cn('healthcare-card', className)}>
       <div className="healthcare-card-header">
@@ -560,20 +593,20 @@ function JobDetailsPanel({ job, onClose, className }: JobDetailsPanelProps) {
           <div className="grid grid-cols-2 gap-4 text-sm">
             <div>
               <span className="text-gray-500">Job ID:</span>
-              <p className="font-medium text-gray-900">#{job.id}</p>
+              <p className="font-medium text-gray-900">#{safeJob.id}</p>
             </div>
             <div>
               <span className="text-gray-500">Filename:</span>
-              <p className="font-medium text-gray-900">{job.filename}</p>
+              <p className="font-medium text-gray-900">{safeJob.filename}</p>
             </div>
             <div>
               <span className="text-gray-500">Status:</span>
-              <p className="font-medium text-gray-900">{job.status}</p>
+              <p className="font-medium text-gray-900">{safeJob.status}</p>
             </div>
             <div>
               <span className="text-gray-500">Created:</span>
               <p className="font-medium text-gray-900">
-                {format(new Date(job.createdAt), 'MMM dd, yyyy HH:mm')}
+                {format(new Date(safeJob.createdAt), 'MMM dd, yyyy HH:mm')}
               </p>
             </div>
           </div>
@@ -585,8 +618,8 @@ function JobDetailsPanel({ job, onClose, className }: JobDetailsPanelProps) {
           <div className="grid grid-cols-2 gap-6">
             <div>
               <CircularProgress
-                value={job.processedRecords}
-                max={job.totalRecords}
+                value={safeJob.processedRecords}
+                max={safeJob.totalRecords}
                 size={120}
                 variant="primary"
                 label="Overall"
@@ -595,50 +628,50 @@ function JobDetailsPanel({ job, onClose, className }: JobDetailsPanelProps) {
             <div className="space-y-4">
               <div className="flex items-center justify-between">
                 <span className="text-sm text-gray-600">Total Records</span>
-                <span className="font-medium">{job.totalRecords.toLocaleString()}</span>
+                <span className="font-medium">{safeJob.totalRecords.toLocaleString()}</span>
               </div>
               <div className="flex items-center justify-between">
                 <span className="text-sm text-gray-600">Processed</span>
-                <span className="font-medium">{job.processedRecords.toLocaleString()}</span>
+                <span className="font-medium">{safeJob.processedRecords.toLocaleString()}</span>
               </div>
               <div className="flex items-center justify-between">
                 <span className="text-sm text-gray-600">Successful</span>
-                <span className="font-medium text-green-600">{job.successfulMatches.toLocaleString()}</span>
+                <span className="font-medium text-green-600">{safeJob.successfulMatches.toLocaleString()}</span>
               </div>
               <div className="flex items-center justify-between">
                 <span className="text-sm text-gray-600">Failed</span>
-                <span className="font-medium text-red-600">{job.failedMatches.toLocaleString()}</span>
+                <span className="font-medium text-red-600">{safeJob.failedMatches.toLocaleString()}</span>
               </div>
             </div>
           </div>
         </div>
 
         {/* Performance Metrics */}
-        {job.progress && (
+        {(job as any).progress && (
           <div>
             <h4 className="text-sm font-semibold text-gray-900 mb-3">Performance Metrics</h4>
             <div className="grid grid-cols-2 gap-4">
               <div className="text-center p-3 bg-blue-50 rounded-lg">
                 <div className="text-lg font-bold text-blue-600">
-                  {job.progress.processingRate}/min
+                  {(job as any).progress.processingRate}/min
                 </div>
                 <div className="text-xs text-blue-700">Processing Rate</div>
               </div>
               <div className="text-center p-3 bg-purple-50 rounded-lg">
                 <div className="text-lg font-bold text-purple-600">
-                  {Math.round(job.progress.averageConfidence)}%
+                  {Math.round((job as any).progress.averageConfidence)}%
                 </div>
                 <div className="text-xs text-purple-700">Avg Confidence</div>
               </div>
               <div className="text-center p-3 bg-green-50 rounded-lg">
                 <div className="text-lg font-bold text-green-600">
-                  {Math.round(job.progress.successRate)}%
+                  {Math.round((job as any).progress.successRate)}%
                 </div>
                 <div className="text-xs text-green-700">Success Rate</div>
               </div>
               <div className="text-center p-3 bg-orange-50 rounded-lg">
                 <div className="text-lg font-bold text-orange-600">
-                  {Math.round(job.progress.estimatedTimeRemaining)}m
+                  {Math.round((job as any).progress.estimatedTimeRemaining)}m
                 </div>
                 <div className="text-xs text-orange-700">ETA</div>
               </div>
@@ -651,7 +684,7 @@ function JobDetailsPanel({ job, onClose, className }: JobDetailsPanelProps) {
           <div>
             <h4 className="text-sm font-semibold text-gray-900 mb-3">Recent Leads</h4>
             <div className="space-y-2 max-h-48 overflow-y-auto">
-              {job.leads.slice(0, 10).map((lead) => (
+              {job.leads.slice(0, 10).map((lead: any) => (
                 <div
                   key={lead.id}
                   className="flex items-center justify-between p-2 bg-gray-50 rounded"
@@ -692,7 +725,7 @@ function JobDetailsPanel({ job, onClose, className }: JobDetailsPanelProps) {
 // Main Job Monitoring Component
 export function JobMonitoring({ className }: JobMonitoringProps) {
   const [jobs, setJobs] = useState<JobData[]>([]);
-  const [selectedJob, setSelectedJob] = useState<JobDetails | null>(null);
+  const [selectedJob, setSelectedJob] = useState<JobData | null>(null);
   const [selectedJobs, setSelectedJobs] = useState<Set<number>>(new Set());
   const [isLoading, setIsLoading] = useState(true);
   const [sortBy, setSortBy] = useState('createdAt');
@@ -751,9 +784,9 @@ export function JobMonitoring({ className }: JobMonitoringProps) {
   // Filter and sort jobs
   const filteredJobs = useMemo(() => {
     let filtered = jobs.filter(job => {
-      if (filters.status !== 'all' && job.status !== filters.status) return false;
-      if (filters.showFailedOnly && job.status !== 'FAILED') return false;
-      if (filters.search && !job.filename.toLowerCase().includes(filters.search.toLowerCase())) return false;
+      if (filters.status !== 'all' && (typeof job.status !== 'string' || job.status !== filters.status)) return false;
+      if (filters.showFailedOnly && (typeof job.status !== 'string' || job.status !== 'FAILED')) return false;
+      if (filters.search && (typeof job.filename !== 'string' || !job.filename.toLowerCase().includes(filters.search.toLowerCase()))) return false;
       
       return true;
     });
@@ -828,7 +861,7 @@ export function JobMonitoring({ className }: JobMonitoringProps) {
           }
         ]
       };
-      setSelectedJob(jobDetails);
+      setSelectedJob(jobDetails as unknown as JobData);
     }
   };
 

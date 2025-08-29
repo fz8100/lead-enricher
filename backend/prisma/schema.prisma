@@ -21,6 +21,11 @@ model Job {
   failedMatches      Int      @default(0) @map("failed_matches")
   createdAt          DateTime @default(now()) @map("created_at")
   updatedAt          DateTime @updatedAt @map("updated_at")
+  completedAt        DateTime? @map("completed_at")
+  
+  // Apify integration fields
+  apifyRunId         String?  @map("apify_run_id")
+  apifyDatasetId     String?  @map("apify_dataset_id")
   
   // Relations
   leads              Lead[]
@@ -60,6 +65,7 @@ model Lead {
   // Processing Status
   status                       String @default("PENDING") // PENDING, PROCESSING, COMPLETED, FAILED
   createdAt                    DateTime @default(now()) @map("created_at")
+  updatedAt                    DateTime @updatedAt @map("updated_at")
   
   // Relations
   job                          Job @relation(fields: [jobId], references: [id], onDelete: Cascade)
@@ -80,6 +86,7 @@ model Lead {
 model Enrichment {
   id                    Int      @id @default(autoincrement())
   leadId                Int      @map("lead_id")
+  source                String?  // Source of enrichment: "google", "yelp", "apify", etc.
   platform              String   // GOOGLE, YELP
   listingUrl            String?  @map("listing_url")
   businessNameFound     String?  @map("business_name_found")
@@ -88,6 +95,9 @@ model Enrichment {
   confidenceScore       Float    @map("confidence_score")
   matchFactors          String?  @map("match_factors") // JSON: Details about how match was made
   scrapedAt             DateTime @default(now()) @map("scraped_at")
+  data                  String?  // JSON: Additional enrichment data
+  confidence            Float?   // Additional confidence field for apify
+  createdAt             DateTime @default(now()) @map("created_at")
   
   // Additional scraped data (for validation)
   address               String?

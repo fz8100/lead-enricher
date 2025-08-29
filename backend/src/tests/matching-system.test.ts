@@ -20,6 +20,7 @@ import {
   generateNameVariations,
   isHealthcareBusiness
 } from '../utils/healthcare-patterns';
+import { logger } from '../utils/logger';
 
 // Healthcare test data based on sample CSV
 const HEALTHCARE_TEST_CASES = [
@@ -211,27 +212,26 @@ export class MatchingSystemTester {
     results: TestResult[];
     summary: TestSummary;
   }> {
-    console.log('🏥 Starting Comprehensive Healthcare Matching System Tests');
-    console.log('=' .repeat(80));
+    logger.info('Starting Comprehensive Healthcare Matching System Tests');
 
     const results: TestResult[] = [];
     let passedTests = 0;
     let failedTests = 0;
 
     // Test utility functions first
-    console.log('\n📋 Testing Utility Functions...');
+    logger.info('Testing Utility Functions');
     await this.testUtilityFunctions();
 
     // Test individual matching services
-    console.log('\n🔍 Testing Individual Matching Services...');
+    logger.info('Testing Individual Matching Services');
     await this.testIndividualServices();
 
     // Test complete matching system with healthcare data
-    console.log('\n🏥 Testing Complete Matching System with Healthcare Data...');
+    logger.info('Testing Complete Matching System with Healthcare Data');
     
     for (let i = 0; i < HEALTHCARE_TEST_CASES.length; i++) {
       const testCase = HEALTHCARE_TEST_CASES[i];
-      console.log(`\n${i + 1}. Testing: ${testCase.name}`);
+      logger.info(`Testing case ${i + 1}`, { testCaseName: testCase.name });
       
       try {
         const context: MatchingContext = {
@@ -267,17 +267,25 @@ export class MatchingSystemTester {
 
         if (testResult.passed) {
           passedTests++;
-          console.log(`✅ PASSED: Confidence ${result.totalConfidence}% (${result.confidenceLevel})`);
+          logger.info('Test case PASSED', {
+            confidence: result.totalConfidence + '%',
+            confidenceLevel: result.confidenceLevel
+          });
         } else {
           failedTests++;
-          console.log(`❌ FAILED: Expected ${testCase.expectedConfidence}%/${testCase.expectedLevel}, got ${result.totalConfidence}%/${result.confidenceLevel}`);
+          logger.error('Test case FAILED', {
+            expected: `${testCase.expectedConfidence}%/${testCase.expectedLevel}`,
+            actual: `${result.totalConfidence}%/${result.confidenceLevel}`
+          });
         }
 
         this.printDetailedResults(result, testResult);
 
       } catch (error) {
         failedTests++;
-        console.log(`💥 ERROR: ${error instanceof Error ? error.message : String(error)}`);
+        logger.error('Test case ERROR', {
+          error: error instanceof Error ? error.message : String(error)
+        });
         
         results.push({
           testName: testCase.name,
@@ -301,16 +309,17 @@ export class MatchingSystemTester {
 
     const summary = this.generateTestSummary(results);
 
-    console.log('\n' + '=' .repeat(80));
-    console.log('📊 TEST SUMMARY');
-    console.log('=' .repeat(80));
-    console.log(`Total Tests: ${HEALTHCARE_TEST_CASES.length}`);
-    console.log(`✅ Passed: ${passedTests} (${(passedTests / HEALTHCARE_TEST_CASES.length * 100).toFixed(1)}%)`);
-    console.log(`❌ Failed: ${failedTests} (${(failedTests / HEALTHCARE_TEST_CASES.length * 100).toFixed(1)}%)`);
-    console.log(`📈 Average Accuracy: ${summary.averageAccuracy.toFixed(1)}%`);
-    console.log(`⚡ Average Processing Time: ${summary.averageProcessingTime.toFixed(0)}ms`);
-    console.log(`🎯 High Confidence Matches: ${summary.highConfidenceCount}/${summary.totalTests}`);
-    console.log(`⚠️  Manual Review Required: ${summary.manualReviewCount}/${summary.totalTests}`);
+    logger.info('TEST SUMMARY', {
+      totalTests: HEALTHCARE_TEST_CASES.length,
+      passed: passedTests,
+      passedPercentage: (passedTests / HEALTHCARE_TEST_CASES.length * 100).toFixed(1) + '%',
+      failed: failedTests,
+      failedPercentage: (failedTests / HEALTHCARE_TEST_CASES.length * 100).toFixed(1) + '%',
+      averageAccuracy: summary.averageAccuracy.toFixed(1) + '%',
+      averageProcessingTime: summary.averageProcessingTime.toFixed(0) + 'ms',
+      highConfidenceMatches: `${summary.highConfidenceCount}/${summary.totalTests}`,
+      manualReviewRequired: `${summary.manualReviewCount}/${summary.totalTests}`
+    });
 
     return {
       totalTests: HEALTHCARE_TEST_CASES.length,
@@ -325,7 +334,7 @@ export class MatchingSystemTester {
    * Tests utility functions for normalization and pattern matching
    */
   private async testUtilityFunctions(): Promise<void> {
-    console.log('Testing phone normalization...');
+    logger.info('Testing phone normalization');
     
     // Test phone normalization
     const phoneTests = [
@@ -337,10 +346,15 @@ export class MatchingSystemTester {
 
     phoneTests.forEach(test => {
       const result = normalizePhoneNumber(test.input);
-      console.log(`  ${test.input} → ${result} ${result === test.expected ? '✅' : '❌'}`);
+      logger.info('Phone normalization test', {
+        input: test.input,
+        result,
+        expected: test.expected,
+        passed: result === test.expected
+      });
     });
 
-    console.log('\nTesting healthcare name normalization...');
+    logger.info('Testing healthcare name normalization');
     
     // Test healthcare name normalization
     const nameTests = [
@@ -351,10 +365,13 @@ export class MatchingSystemTester {
 
     nameTests.forEach(test => {
       const result = normalizeHealthcareName(test.input);
-      console.log(`  "${test.input}" → "${result}"`);
+      logger.info('Healthcare name normalization test', {
+        input: test.input,
+        result
+      });
     });
 
-    console.log('\nTesting doctor name extraction...');
+    logger.info('Testing doctor name extraction');
     
     const doctorTests = [
       'Dr. John Smith',
@@ -365,10 +382,13 @@ export class MatchingSystemTester {
 
     doctorTests.forEach(test => {
       const result = extractDoctorName(test);
-      console.log(`  "${test}" → Doctor: "${result || 'None'}"`);
+      logger.info('Doctor name extraction test', {
+        input: test,
+        extractedDoctor: result || 'None'
+      });
     });
 
-    console.log('\nTesting healthcare business detection...');
+    logger.info('Testing healthcare business detection');
     
     const healthcareTests = [
       'Smith Dental Practice',
@@ -380,7 +400,10 @@ export class MatchingSystemTester {
 
     healthcareTests.forEach(test => {
       const result = isHealthcareBusiness(test);
-      console.log(`  "${test}" → Healthcare: ${result ? '✅' : '❌'}`);
+      logger.info('Healthcare business detection test', {
+        input: test,
+        isHealthcare: result
+      });
     });
   }
 
@@ -409,17 +432,29 @@ export class MatchingSystemTester {
       startTime: Date.now()
     };
 
-    console.log('Testing Phone Matching Service...');
+    logger.info('Testing Phone Matching Service');
     const phoneResult = await this.phoneMatchingService.matchPhoneNumbers(testContext);
-    console.log(`  Phone Score: ${phoneResult.score}/40, Exact: ${phoneResult.exact}, Confidence: ${phoneResult.confidence.toFixed(2)}`);
+    logger.info('Phone matching result', {
+      score: `${phoneResult.score}/40`,
+      exact: phoneResult.exact,
+      confidence: phoneResult.confidence.toFixed(2)
+    });
 
-    console.log('\nTesting Name Matching Service...');
+    logger.info('Testing Name Matching Service');
     const nameResult = await this.nameMatchingService.matchBusinessNames(testContext);
-    console.log(`  Name Score: ${nameResult.score}/25, Fuzzy: ${nameResult.fuzzyScore.toFixed(2)}, Healthcare: ${nameResult.healthcareContext}`);
+    logger.info('Name matching result', {
+      score: `${nameResult.score}/25`,
+      fuzzyScore: nameResult.fuzzyScore.toFixed(2),
+      healthcareContext: nameResult.healthcareContext
+    });
 
-    console.log('\nTesting Address Matching Service...');
+    logger.info('Testing Address Matching Service');
     const addressResult = await this.addressMatchingService.matchAddresses(testContext);
-    console.log(`  Address Score: ${addressResult.score}/20, ZIP Match: ${addressResult.zipCodeMatch}, Distance: ${addressResult.distanceMiles} miles`);
+    logger.info('Address matching result', {
+      score: `${addressResult.score}/20`,
+      zipCodeMatch: addressResult.zipCodeMatch,
+      distanceMiles: addressResult.distanceMiles
+    });
   }
 
   /**
@@ -437,14 +472,19 @@ export class MatchingSystemTester {
    * Prints detailed results for a test case
    */
   private printDetailedResults(result: any, testResult: TestResult): void {
-    console.log(`    📞 Phone: ${result.phoneScore}/40 ${result.matchFactors.phoneMatch.exact ? '(exact)' : '(normalized)'}`);
-    console.log(`    📝 Name: ${result.nameScore}/25 ${result.matchFactors.nameMatch.healthcareContext ? '(healthcare)' : ''}`);
-    console.log(`    📍 Address: ${result.addressScore}/20 ${result.matchFactors.addressMatch.zipCodeMatch ? '(ZIP✅)' : '(ZIP❌)'}`);
-    console.log(`    🌐 Website: ${result.websiteScore}/15 (${result.matchFactors.websiteMatch.domainMatch})`);
-    console.log(`    ⏱️  Processing: ${result.processingTime}ms`);
+    logger.info('Complete matching result breakdown', {
+      phoneScore: `${result.phoneScore}/40 ${result.matchFactors.phoneMatch.exact ? '(exact)' : '(normalized)'}`,
+      nameScore: `${result.nameScore}/25 ${result.matchFactors.nameMatch.healthcareContext ? '(healthcare)' : ''}`,
+      addressScore: `${result.addressScore}/20 ${result.matchFactors.addressMatch.zipCodeMatch ? '(ZIP✅)' : '(ZIP❌)'}`,
+      websiteScore: `${result.websiteScore}/15 (${result.matchFactors.websiteMatch.domainMatch})`,
+      processingTime: `${result.processingTime}ms`
+    });
     
     if (result.validationFlags.length > 0) {
-      console.log(`    🚩 Flags: ${result.validationFlags.slice(0, 3).join(', ')}${result.validationFlags.length > 3 ? '...' : ''}`);
+      logger.warn('Validation flags detected', {
+        flags: result.validationFlags.slice(0, 3),
+        totalFlags: result.validationFlags.length
+      });
     }
   }
 
@@ -526,36 +566,45 @@ export async function runHealthcareMatchingTests(): Promise<void> {
   const results = await tester.runComprehensiveTests();
   
   // Generate detailed report
-  console.log('\n📋 DETAILED ANALYSIS');
-  console.log('=' .repeat(80));
-  console.log(`🎯 Accuracy Target: 90%+ overall success`);
-  console.log(`📈 Achieved Accuracy: ${results.summary.averageAccuracy.toFixed(1)}%`);
-  console.log(`⚡ Performance Target: <500ms per match`);
-  console.log(`🚀 Achieved Performance: ${results.summary.averageProcessingTime.toFixed(0)}ms`);
-  console.log(`🎛️  False Positive Rate: <5% target`);
-  console.log(`📊 Manual Review Rate: ${(results.summary.manualReviewCount / results.totalTests * 100).toFixed(1)}%`);
+  logger.info('DETAILED ANALYSIS', {
+    accuracyTarget: '90%+ overall success',
+    achievedAccuracy: results.summary.averageAccuracy.toFixed(1) + '%',
+    performanceTarget: '<500ms per match',
+    achievedPerformance: results.summary.averageProcessingTime.toFixed(0) + 'ms',
+    falsePositiveRateTarget: '<5%',
+    manualReviewRate: (results.summary.manualReviewCount / results.totalTests * 100).toFixed(1) + '%'
+  });
   
-  console.log('\n🏆 COMPONENT PERFORMANCE:');
-  console.log(`📞 Average Phone Score: ${results.summary.scoreDistribution.phone.toFixed(1)}/40`);
-  console.log(`📝 Average Name Score: ${results.summary.scoreDistribution.name.toFixed(1)}/25`);
-  console.log(`📍 Average Address Score: ${results.summary.scoreDistribution.address.toFixed(1)}/20`);
-  console.log(`🌐 Average Website Score: ${results.summary.scoreDistribution.website.toFixed(1)}/15`);
+  logger.info('COMPONENT PERFORMANCE', {
+    averagePhoneScore: results.summary.scoreDistribution.phone.toFixed(1) + '/40',
+    averageNameScore: results.summary.scoreDistribution.name.toFixed(1) + '/25',
+    averageAddressScore: results.summary.scoreDistribution.address.toFixed(1) + '/20',
+    averageWebsiteScore: results.summary.scoreDistribution.website.toFixed(1) + '/15'
+  });
   
-  console.log('\n💡 RECOMMENDATIONS:');
+  const recommendations: string[] = [];
   if (results.summary.averageAccuracy < 90) {
-    console.log('⚠️  Consider adjusting confidence thresholds to improve accuracy');
+    recommendations.push('Consider adjusting confidence thresholds to improve accuracy');
   }
   if (results.summary.averageProcessingTime > 500) {
-    console.log('⚠️  Optimize processing speed for better performance');
+    recommendations.push('Optimize processing speed for better performance');
   }
   if (results.summary.manualReviewCount / results.totalTests > 0.3) {
-    console.log('⚠️  High manual review rate - consider refining matching algorithms');
+    recommendations.push('High manual review rate - consider refining matching algorithms');
   }
   
-  console.log('\n✨ Healthcare matching system testing completed!');
+  if (recommendations.length > 0) {
+    logger.warn('RECOMMENDATIONS', { recommendations });
+  }
+  
+  logger.info('Healthcare matching system testing completed successfully!');
 }
 
 // Run tests if this file is executed directly
 if (require.main === module) {
-  runHealthcareMatchingTests().catch(console.error);
+  runHealthcareMatchingTests().catch(error => {
+    logger.error('Healthcare matching tests failed', {
+      error: error instanceof Error ? error.message : String(error)
+    });
+  });
 }

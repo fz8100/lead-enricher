@@ -5,7 +5,7 @@
 
 import { logger } from '../utils/logger';
 import { db } from '../models/database';
-import { CSVParser } from '../utils/csvParser';
+// import { CSVParser } from '../utils/csvParser'; // Unused import
 import { WebSocketService } from './websocket.service';
 import { DomainExtractionService } from './domain-extraction.service';
 import { WebsiteScrapingService } from './website-scraping.service';
@@ -13,15 +13,21 @@ import { GooglePlacesService } from './google-places.service';
 import { YelpService } from './yelp.service';
 import { BusinessMatchingService } from './business-matching.service';
 import { ExportService } from './export.service';
+import { ApifyService, ApifyDatasetItem } from './apify.service';
 
 import { 
   WorkflowStage,
   ProcessingLead,
   ProgressEvent,
   ProcessingError,
-  JobProgress,
-  PerformanceMetrics,
-  WorkflowConfig
+  // JobProgress, // Unused import
+  // PerformanceMetrics, // Unused import
+  WorkflowConfig,
+  GooglePlacesResult,
+  YelpResult,
+  BusinessMatch,
+  EnrichmentData,
+  StorageResult
 } from '../types/workflow.types';
 import { JobStatus, LeadStatus } from '../types';
 
@@ -86,6 +92,7 @@ export class JobProcessorService {
   private yelp = new YelpService();
   private businessMatcher = new BusinessMatchingService();
   private exportService = new ExportService();
+  private apifyService = new ApifyService();
   private webSocketService: WebSocketService | null = null;
 
   /**
@@ -120,11 +127,17 @@ export class JobProcessorService {
       // Update job status to IN_PROGRESS
       await this.updateJobStatus(jobId, 'IN_PROGRESS');
 
-      // Execute workflow stages
-      const leads = await this.executeWorkflow(jobId);
-
-      // Complete the job
-      await this.completeJob(jobId, leads);
+      // Check if Apify service is available and use it preferentially
+      if (this.apifyService.isAvailable()) {
+        logger.info('Using Apify actor for job processing', { jobId });
+        await this.processJobWithApify(jobId);
+      } else {
+        logger.info('Using local scraping workflow for job processing', { jobId });
+        // Execute traditional workflow stages
+        const leads = await this.executeWorkflow(jobId);
+        // Complete the job
+        await this.completeJob(jobId, leads);
+      }
 
       logger.info('Job processing completed successfully', { 
         jobId, 
@@ -146,6 +159,280 @@ export class JobProcessorService {
     } finally {
       this.resetJobState();
     }
+  }
+
+  /**
+   * Process job using Apify actor
+   */
+  private async processJobWithApify(jobId: number): Promise<void> {
+    this.updateCurrentStage('parsing');
+
+    try {
+      // Get job and CSV data
+      const job = await db.job.findUnique({ 
+        where: { id: jobId },
+        include: { leads: true }
+      });
+
+      if (!job) {
+        throw new Error(`Job ${jobId} not found`);
+      }
+
+      // Convert leads back to CSV format for Apify
+      const processingLeads: ProcessingLead[] = job.leads.map(lead => ({
+        id: lead.id,
+        jobId: lead.jobId,
+        industry: lead.industry ?? undefined,
+        firstName: lead.firstName ?? undefined,
+        lastName: lead.lastName ?? undefined,
+        name: lead.name ?? undefined,
+        organizationPhone: lead.organizationPhone ?? undefined,
+        personalEmail: lead.personalEmail ?? undefined,
+        email: lead.email ?? undefined,
+        estimatedNumEmployees: lead.estimatedNumEmployees ?? undefined,
+        title: lead.title ?? undefined,
+        city: lead.city ?? undefined,
+        organizationName: lead.organizationName ?? undefined,
+        organizationMarketCap: lead.organizationMarketCap ?? undefined,
+        organizationAnnualRevenue: lead.organizationAnnualRevenue ?? undefined,
+        organizationCountry: lead.organizationCountry ?? undefined,
+        organizationPostalCode: lead.organizationPostalCode ?? undefined,
+        organizationState: lead.organizationState ?? undefined,
+        seniority: lead.seniority ?? undefined,
+        domain: lead.domain ?? undefined,
+        status: lead.status as LeadStatus,
+        websiteLocation: lead.websiteLocation ? JSON.parse(lead.websiteLocation) : undefined,
+        originalData: lead.originalData ? JSON.parse(lead.originalData) : {}
+      }));
+      
+      const csvData = await this.prepareCSVDataForApify(processingLeads);
+      
+      logger.info('Starting Apify actor run', { 
+        jobId, 
+        leadCount: job.leads.length,
+        csvSize: csvData.length 
+      });
+
+      // Start Apify actor
+      this.updateCurrentStage('website_scraping');
+      const runInfo = await this.apifyService.startActorRun(csvData, {
+        maxConcurrency: this.config.maxConcurrentRequests,
+        requestDelay: this.config.requestDelayMin,
+        timeout: this.config.timeouts.overallJobTimeout,
+        confidenceThreshold: this.config.confidenceThresholds.medium
+      });
+
+      // Store Apify run info in job
+      await db.job.update({
+        where: { id: jobId },
+        data: { 
+          apifyRunId: runInfo.id,
+          apifyDatasetId: runInfo.defaultDatasetId 
+        }
+      });
+
+      // Monitor Apify run progress
+      await this.monitorApifyRun(jobId, runInfo.id);
+
+      // Retrieve results from Apify dataset
+      this.updateCurrentStage('matching');
+      const enrichedData = await this.apifyService.getDatasetItems(runInfo.defaultDatasetId);
+
+      // Process and store enriched results
+      await this.processApifyResults(jobId, enrichedData);
+
+      this.state.processedLeads = enrichedData.length;
+      this.state.totalLeads = job.leads.length;
+
+    } catch (error) {
+      logger.error('Apify job processing failed', {
+        jobId,
+        error: error instanceof Error ? error.message : 'Unknown error'
+      });
+      throw error;
+    }
+  }
+
+  /**
+   * Prepare CSV data for Apify actor
+   */
+  private async prepareCSVDataForApify(leads: ProcessingLead[]): Promise<string> {
+    const csvRows = leads.map(lead => {
+      const originalData = lead.originalData || {};
+      return {
+        'First Name': lead.firstName || originalData.first_name || '',
+        'Last Name': lead.lastName || originalData.last_name || '',
+        'Name': lead.name || originalData.name || '',
+        'Organization Name': lead.organizationName || originalData.organization_name || '',
+        'Organization Phone': lead.organizationPhone || originalData.organization_phone || '',
+        'Email': lead.email || originalData.email || '',
+        'Personal Email': lead.personalEmail || originalData.personal_email || '',
+        'Title': lead.title || originalData.title || '',
+        'City': lead.city || originalData.city || '',
+        'State': lead.organizationState || originalData.organization_state || '',
+        'Country': lead.organizationCountry || originalData.organization_country || '',
+        'Domain': lead.domain || '',
+        'Industry': lead.industry || originalData.industry || ''
+      };
+    });
+
+    // Convert to CSV format
+    const headers = Object.keys(csvRows[0] || {});
+    const csvContent = [
+      headers.join(','),
+      ...csvRows.map(row => headers.map(header => `"${(row as Record<string, unknown>)[header] || ''}"`).join(','))
+    ].join('\n');
+
+    return csvContent;
+  }
+
+  /**
+   * Monitor Apify run progress
+   */
+  private async monitorApifyRun(jobId: number, runId: string): Promise<void> {
+    const startTime = Date.now();
+    const maxWaitTime = this.config.timeouts.overallJobTimeout;
+
+    while (Date.now() - startTime < maxWaitTime) {
+      const runStatus = await this.apifyService.getRunStatus(runId);
+      
+      logger.info('Apify run status update', {
+        jobId,
+        runId,
+        status: runStatus.status,
+        duration: runStatus.stats?.durationMillis
+      });
+
+      // Send progress update to frontend
+      await this.sendProgressUpdate(jobId, 'website_scraping', 0, 0, {
+        currentItem: `Apify status: ${runStatus.status}`
+      });
+
+      if (runStatus.status === 'SUCCEEDED') {
+        logger.info('Apify run completed successfully', { jobId, runId });
+        return;
+      }
+
+      if (runStatus.status === 'FAILED' || runStatus.status === 'TIMED-OUT' || runStatus.status === 'ABORTED') {
+        throw new Error(`Apify run ${runStatus.status.toLowerCase()}: ${runId}`);
+      }
+
+      // Wait before next status check
+      await new Promise(resolve => setTimeout(resolve, 10000)); // Check every 10 seconds
+    }
+
+    throw new Error(`Apify run timeout exceeded: ${runId}`);
+  }
+
+  /**
+   * Get progress percentage based on Apify status
+   */
+  private getApifyProgressPercentage(status: string): number {
+    switch (status) {
+      case 'READY': return 10;
+      case 'RUNNING': return 50;
+      case 'SUCCEEDED': return 100;
+      case 'FAILED':
+      case 'TIMED-OUT':
+      case 'ABORTED': return 0;
+      default: return 25;
+    }
+  }
+
+  /**
+   * Process and store Apify enrichment results
+   */
+  private async processApifyResults(jobId: number, enrichedData: ApifyDatasetItem[]): Promise<void> {
+    logger.info('Processing Apify enrichment results', { 
+      jobId, 
+      resultCount: enrichedData.length 
+    });
+
+    let successfulMatches = 0;
+    let failedMatches = 0;
+
+    for (const enrichedItem of enrichedData) {
+      try {
+        // Find the corresponding lead
+        const originalData = enrichedItem.originalData as Record<string, string>;
+        const lead = await db.lead.findFirst({
+          where: {
+            jobId,
+            OR: [
+              { email: originalData.email as string },
+              { 
+                AND: [
+                  { firstName: originalData.first_name as string },
+                  { lastName: originalData.last_name as string },
+                  { organizationName: originalData.organization_name as string }
+                ]
+              }
+            ]
+          }
+        });
+
+        if (lead) {
+          // Update lead with enriched data
+          await db.lead.update({
+            where: { id: lead.id },
+            data: {
+              status: enrichedItem.overallConfidence >= this.config.confidenceThresholds.medium ? 'COMPLETED' : 'PROCESSING',
+              updatedAt: new Date()
+            }
+          });
+
+          // Store enrichment data
+          await db.enrichment.create({
+            data: {
+              leadId: lead.id,
+              source: 'apify',
+              platform: 'GOOGLE', // Default platform, could be determined from enrichment data
+              confidenceScore: enrichedItem.overallConfidence,
+              data: JSON.stringify({
+                googleEnrichment: enrichedItem.googleEnrichment,
+                yelpEnrichment: enrichedItem.yelpEnrichment,
+                overallConfidence: enrichedItem.overallConfidence,
+                matchFactors: enrichedItem.matchFactors,
+                processedAt: enrichedItem.processedAt
+              })
+            }
+          });
+
+          successfulMatches++;
+        } else {
+          logger.warn('Could not find lead for enriched data', { 
+            jobId, 
+            originalEmail: originalData.email as string 
+          });
+          failedMatches++;
+        }
+      } catch (error) {
+        logger.error('Failed to process enriched result', {
+          jobId,
+          error: error instanceof Error ? error.message : 'Unknown error'
+        });
+        failedMatches++;
+      }
+    }
+
+    // Update job statistics
+    await db.job.update({
+      where: { id: jobId },
+      data: {
+        processedRecords: enrichedData.length,
+        successfulMatches,
+        failedMatches,
+        status: 'COMPLETED',
+        completedAt: new Date()
+      }
+    });
+
+    logger.info('Apify results processed successfully', {
+      jobId,
+      total: enrichedData.length,
+      successful: successfulMatches,
+      failed: failedMatches
+    });
   }
 
   /**
@@ -505,7 +792,7 @@ export class JobProcessorService {
   /**
    * Stage 6: Business Matching with real-time validation updates
    */
-  private async executeBusinessMatchingStage(leads: ProcessingLead[], googleResults: any[], yelpResults: any[]) {
+  private async executeBusinessMatchingStage(leads: ProcessingLead[], googleResults: GooglePlacesResult[], yelpResults: YelpResult[]) {
     this.updateCurrentStage('matching');
     
     logger.info('Starting business matching stage with real-time validation', { 
@@ -631,7 +918,7 @@ export class JobProcessorService {
   /**
    * Stage 7: Data Storage (Optimized with batch operations)
    */
-  private async executeDataStorageStage(matches: any[]): Promise<void> {
+  private async executeDataStorageStage(matches: BusinessMatch[]): Promise<void> {
     this.updateCurrentStage('storage');
     
     logger.info('Starting optimized data storage stage', { 
@@ -640,8 +927,8 @@ export class JobProcessorService {
     });
 
     try {
-      const enrichmentData: any[] = [];
-      const validationData: any[] = [];
+      const enrichmentData: EnrichmentData[] = [];
+      const validationData: StorageResult[] = [];
       const leadUpdates: Array<{ id: number; status: string }> = [];
       let successfulStores = 0;
       
@@ -653,34 +940,24 @@ export class JobProcessorService {
             leadId: match.leadId,
             platform: match.platform,
             listingUrl: match.googleResult?.listingUrl || match.yelpResult?.listingUrl,
-            businessNameFound: match.googleResult?.businessName || match.yelpResult?.businessName,
+            businessName: match.googleResult?.businessName || match.yelpResult?.businessName,
             rating: match.googleResult?.rating || match.yelpResult?.rating,
             reviewCount: match.googleResult?.reviewCount || match.yelpResult?.reviewCount,
             confidenceScore: match.overallConfidence,
-            matchFactors: JSON.stringify(match.matchingFactors),
+            matchFactors: match.matchingFactors || {},
             address: match.googleResult?.address || match.yelpResult?.address,
             phoneNumber: match.googleResult?.phoneNumber || match.yelpResult?.phoneNumber,
             website: match.googleResult?.website || match.yelpResult?.website,
-            categories: JSON.stringify(match.googleResult?.categories || match.yelpResult?.categories || []),
+            categories: match.googleResult?.categories || match.yelpResult?.categories || [],
             scrapedAt: new Date()
           });
 
-          // Prepare validation data
+          // Track storage results
           validationData.push({
             leadId: match.leadId,
-            phoneMatchScore: match.matchingFactors.phoneMatch?.score,
-            nameMatchScore: match.matchingFactors.nameMatch?.score,
-            addressMatchScore: match.matchingFactors.addressMatch?.score,
-            websiteMatchScore: match.matchingFactors.websiteMatch?.score,
-            categoryMatchScore: match.matchingFactors.categoryMatch?.score,
-            totalConfidence: match.overallConfidence,
-            validationDetails: JSON.stringify({
-              matchStrategy: match.matchStrategy,
-              confidenceLevel: match.confidenceLevel,
-              validationFlags: match.validationFlags
-            }),
-            requiresManualReview: match.requiresManualReview,
-            createdAt: new Date()
+            enrichmentsSaved: 1,
+            validationSaved: true,
+            timestamp: new Date()
           });
 
           // Prepare lead status update
@@ -905,7 +1182,7 @@ export class JobProcessorService {
     subStage: string,
     current: number,
     total: number,
-    details?: any
+    details?: Record<string, unknown>
   ): Promise<void> {
     if (this.webSocketService) {
       this.webSocketService.sendDetailedProgress(jobId, stage, subStage, {
@@ -1069,24 +1346,63 @@ export class JobProcessorService {
    * Execute batch storage operations for better performance
    */
   private async executeBatchStorage(
-    enrichmentData: any[],
-    validationData: any[],
+    enrichmentData: EnrichmentData[],
+    validationData: StorageResult[],
     leadUpdates: Array<{ id: number; status: string }>
   ): Promise<void> {
     const batchSize = this.performanceConfig.batchSize;
 
     try {
-      // Batch insert enrichments
+      // Batch insert enrichments (convert to database format)
       for (let i = 0; i < enrichmentData.length; i += batchSize) {
         const batch = enrichmentData.slice(i, i + batchSize);
+        const dbData = batch.map(item => ({
+          leadId: item.leadId,
+          platform: item.platform,
+          listingUrl: item.listingUrl,
+          businessNameFound: item.businessName,
+          rating: item.rating,
+          reviewCount: item.reviewCount,
+          confidenceScore: item.confidenceScore,
+          matchFactors: JSON.stringify(item.matchFactors),
+          address: item.address,
+          phoneNumber: item.phoneNumber,
+          website: item.website,
+          categories: JSON.stringify(item.categories || []),
+          businessHours: JSON.stringify(item.businessHours || {}),
+          scrapedAt: item.scrapedAt
+        }));
+        
         await db.enrichment.createMany({
-          data: batch
+          data: dbData
         });
       }
 
-      // Batch insert validations
-      for (let i = 0; i < validationData.length; i += batchSize) {
-        const batch = validationData.slice(i, i + batchSize);
+      // Create match validations (convert to database format) 
+      const validationDbData = enrichmentData.map(item => ({
+        leadId: item.leadId,
+        phoneMatchScore: item.matchFactors.phoneMatch?.score,
+        nameMatchScore: item.matchFactors.nameMatch?.score,
+        addressMatchScore: item.matchFactors.addressMatch?.score,
+        websiteMatchScore: item.matchFactors.websiteMatch?.score,
+        categoryMatchScore: item.matchFactors.categoryMatch?.score,
+        totalConfidence: item.confidenceScore,
+        requiresManualReview: item.confidenceScore < 70,
+        validationDetails: JSON.stringify({
+          matchingStrategy: 'automated_scoring',
+          confidenceBreakdown: {
+            phone: item.matchFactors.phoneMatch?.score || 0,
+            name: item.matchFactors.nameMatch?.score || 0,
+            address: item.matchFactors.addressMatch?.score || 0,
+            website: item.matchFactors.websiteMatch?.score || 0,
+            category: item.matchFactors.categoryMatch?.score || 0
+          },
+          flags: item.confidenceScore < 50 ? ['low_confidence'] : []
+        })
+      }));
+      
+      for (let i = 0; i < validationDbData.length; i += batchSize) {
+        const batch = validationDbData.slice(i, i + batchSize);
         await db.matchValidation.createMany({
           data: batch
         });

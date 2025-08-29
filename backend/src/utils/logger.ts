@@ -357,7 +357,7 @@ export const logHealthcareJobStart = ({
         totalRecords,
         healthcareDataProcessing: true
       },
-      correlationId,
+      ...(correlationId && { correlationId }),
       healthcareDataType: HEALTHCARE_DATA_TYPES.LEAD_DATA,
       complianceRequired: true
     });
@@ -407,7 +407,7 @@ export const logEnhancedError = ({
         error: error.message,
         context
       },
-      user: userId ? { id: userId } : undefined
+      ...(userId && { user: { id: userId } })
     });
   }
   
@@ -421,8 +421,8 @@ export const logEnhancedError = ({
         context,
         requiresReview: true
       },
-      user: userId ? { id: userId } : undefined,
-      correlationId
+      ...(userId && { user: { id: userId } }),
+      ...(correlationId && { correlationId })
     });
   }
 };
@@ -489,7 +489,7 @@ export const logMatchFound = (leadId: number, platform: string, confidence: numb
     action: 'write',
     resourceType: 'lead',
     resourceId: leadId.toString(),
-    correlationId,
+    ...(correlationId && { correlationId }),
     healthcareDataType: HEALTHCARE_DATA_TYPES.SCRAPING_RESULT,
     result: 'success'
   });
@@ -551,7 +551,12 @@ export const createRequestLogger = () => {
             statusCode: res.statusCode,
             duration
           },
-          user: req.user ? { id: String(req.user.id), email: req.user.email ? String(req.user.email) : undefined } : undefined,
+          ...(req.user && { 
+            user: { 
+              id: String(req.user.id), 
+              ...(req.user.email && { email: String(req.user.email) })
+            }
+          }),
           ip: req.ip || req.connection.remoteAddress,
           userAgent: req.get('User-Agent')
         });

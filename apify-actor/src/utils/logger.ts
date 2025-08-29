@@ -1,12 +1,13 @@
 /**
- * Logger utility for Apify Actor
- * Provides structured logging for the lead enrichment actor
+ * Enhanced Logger for Apify Actor with Backend Integration
+ * Provides healthcare-compliant structured logging compatible with backend utilities
  */
 
 import { Actor } from 'apify';
 
+// Import backend logger types and interfaces for compatibility
 export interface LogContext {
-  [key: string]: any;
+  [key: string]: unknown;
 }
 
 export interface LogEntry {
@@ -17,6 +18,25 @@ export interface LogEntry {
   actorRunId?: string;
 }
 
+// Healthcare data types for compliance logging (compatible with backend)
+const HEALTHCARE_DATA_TYPES = {
+  LEAD_DATA: 'lead_data',
+  BUSINESS_INFO: 'business_info',
+  CONTACT_DATA: 'contact_data',
+  SCRAPING_RESULT: 'scraping_result',
+  USER_ACTION: 'user_action',
+  SYSTEM_ACCESS: 'system_access'
+} as const;
+
+type HealthcareDataType = typeof HEALTHCARE_DATA_TYPES[keyof typeof HEALTHCARE_DATA_TYPES];
+
+// User interface compatible with backend logging
+export interface User {
+  id: string;
+  email?: string;
+  type?: string;
+}
+
 class Logger {
   private runId: string;
   private startTime: Date;
@@ -24,6 +44,13 @@ class Logger {
   constructor() {
     this.runId = Actor.getEnv().actorRunId || 'unknown';
     this.startTime = new Date();
+  }
+
+  /**
+   * Generate correlation ID for request tracing (compatible with backend)
+   */
+  public generateCorrelationId(): string {
+    return `actor_${Date.now()}_${Math.random().toString(36).substring(2, 11)}`;
   }
 
   /**
@@ -217,6 +244,250 @@ class Logger {
   }
 
   /**
+   * Healthcare compliance audit logging (compatible with backend)
+   */
+  public logAuditEvent({
+    action,
+    resource,
+    user,
+    result = 'success',
+    details = {},
+    correlationId,
+    healthcareDataType,
+    complianceRequired = true
+  }: {
+    action: string;
+    resource: string;
+    user: User;
+    result?: 'success' | 'failure' | 'denied';
+    details?: Record<string, unknown>;
+    correlationId?: string;
+    healthcareDataType?: HealthcareDataType;
+    complianceRequired?: boolean;
+  }): void {
+    this.log('info', 'Healthcare audit event', {
+      action,
+      resource,
+      user,
+      result,
+      details,
+      correlationId,
+      healthcareDataType,
+      complianceRequired,
+      retentionPeriod: '7years',
+      encryptionLevel: 'standard'
+    });
+  }
+
+  /**
+   * Healthcare compliance logging (compatible with backend)
+   */
+  public logComplianceEvent({
+    event,
+    complianceType,
+    status,
+    details,
+    user,
+    correlationId
+  }: {
+    event: string;
+    complianceType: 'data_retention' | 'access_control' | 'audit_trail' | 'data_encryption';
+    status: 'compliant' | 'non_compliant' | 'warning';
+    details: Record<string, unknown>;
+    user?: User;
+    correlationId?: string;
+  }): void {
+    this.log('info', 'Healthcare compliance event', {
+      event,
+      complianceType,
+      status,
+      details,
+      user,
+      correlationId,
+      complianceRequired: true,
+      retentionPeriod: '7years'
+    });
+  }
+
+  /**
+   * Data access logging for healthcare compliance (compatible with backend)
+   */
+  public logDataAccess({
+    userId,
+    userEmail,
+    action,
+    resourceType,
+    resourceId,
+    correlationId,
+    healthcareDataType,
+    result = 'success'
+  }: {
+    userId: string;
+    userEmail?: string;
+    action: 'read' | 'write' | 'delete' | 'export' | 'import';
+    resourceType: 'job' | 'lead' | 'config' | 'user';
+    resourceId: string;
+    correlationId?: string;
+    healthcareDataType?: HealthcareDataType;
+    result?: 'success' | 'failure' | 'denied';
+  }): void {
+    this.logAuditEvent({
+      action: `data_${action}`,
+      resource: `${resourceType}:${resourceId}`,
+      user: { id: userId, email: userEmail, type: 'user' },
+      result,
+      details: {
+        resourceType,
+        resourceId,
+        dataAccess: true
+      },
+      correlationId,
+      healthcareDataType,
+      complianceRequired: true
+    });
+  }
+
+  /**
+   * Enhanced healthcare job logging (compatible with backend)
+   */
+  public logHealthcareJobStart({
+    jobId,
+    userId,
+    filename,
+    totalRecords,
+    healthcareDataPresent,
+    correlationId
+  }: {
+    jobId: number;
+    userId?: string;
+    filename: string;
+    totalRecords: number;
+    healthcareDataPresent: boolean;
+    correlationId?: string;
+  }): void {
+    const logData = {
+      jobId,
+      userId,
+      filename,
+      totalRecords,
+      healthcareDataPresent,
+      correlationId,
+      timestamp: new Date().toISOString()
+    };
+    
+    this.info('Healthcare job started', logData);
+    
+    if (healthcareDataPresent) {
+      this.logAuditEvent({
+        action: 'job_start',
+        resource: `job:${jobId}`,
+        user: { id: userId || 'system', type: userId ? 'user' : 'system' },
+        details: {
+          filename,
+          totalRecords,
+          healthcareDataProcessing: true
+        },
+        correlationId,
+        healthcareDataType: HEALTHCARE_DATA_TYPES.LEAD_DATA,
+        complianceRequired: true
+      });
+    }
+  }
+
+  /**
+   * Enhanced error logging with security context (compatible with backend)
+   */
+  public logEnhancedError({
+    error,
+    context,
+    userId,
+    correlationId,
+    securityRelevant = false,
+    healthcareDataInvolved = false
+  }: {
+    error: Error;
+    context: Record<string, unknown>;
+    userId?: string;
+    correlationId?: string;
+    securityRelevant?: boolean;
+    healthcareDataInvolved?: boolean;
+  }): void {
+    const errorData = {
+      message: error.message,
+      stack: error.stack,
+      context,
+      userId,
+      correlationId,
+      securityRelevant,
+      healthcareDataInvolved,
+      timestamp: new Date().toISOString()
+    };
+    
+    this.error('Enhanced error logged', errorData);
+    
+    if (securityRelevant) {
+      this.log('warn', 'Security event detected', {
+        event: 'application_error',
+        severity: 'medium',
+        source: 'application',
+        details: {
+          error: error.message,
+          context
+        },
+        user: userId ? { id: userId } : undefined
+      });
+    }
+    
+    if (healthcareDataInvolved) {
+      this.logComplianceEvent({
+        event: 'healthcare_data_error',
+        complianceType: 'data_encryption',
+        status: 'warning',
+        details: {
+          error: error.message,
+          context,
+          requiresReview: true
+        },
+        user: userId ? { id: userId } : undefined,
+        correlationId
+      });
+    }
+  }
+
+  /**
+   * Log match found with healthcare compliance (compatible with backend)
+   */
+  public logMatchFound(
+    leadId: number, 
+    platform: string, 
+    confidence: number, 
+    businessName: string, 
+    correlationId?: string
+  ): void {
+    const logData = {
+      leadId,
+      platform,
+      confidence,
+      businessName,
+      correlationId,
+      timestamp: new Date().toISOString(),
+    };
+    
+    this.info('Match Found', logData);
+    
+    // Log data access for healthcare compliance
+    this.logDataAccess({
+      userId: 'system',
+      action: 'write',
+      resourceType: 'lead',
+      resourceId: leadId.toString(),
+      correlationId,
+      healthcareDataType: HEALTHCARE_DATA_TYPES.SCRAPING_RESULT,
+      result: 'success'
+    });
+  }
+
+  /**
    * Create a scoped logger with additional context
    */
   public scope(scopeName: string, additionalContext?: LogContext): Logger {
@@ -238,7 +509,7 @@ class Logger {
   /**
    * Log actor initialization
    */
-  public actorStart(input?: any): void {
+  public actorStart(input?: Record<string, unknown>): void {
     this.info('Actor started', {
       input: input ? this.sanitizeInput(input) : undefined,
       environment: {
@@ -252,7 +523,7 @@ class Logger {
   /**
    * Log actor completion
    */
-  public actorEnd(results?: any): void {
+  public actorEnd(results?: Record<string, unknown>[]): void {
     const runtime = Date.now() - this.startTime.getTime();
     this.info('Actor completed', {
       runtime,
@@ -264,7 +535,7 @@ class Logger {
   /**
    * Sanitize input for logging (remove sensitive data)
    */
-  private sanitizeInput(input: any): any {
+  private sanitizeInput(input: Record<string, unknown>): Record<string, unknown> {
     const sanitized = { ...input };
     
     // Remove or mask sensitive fields
@@ -289,11 +560,11 @@ class Logger {
   /**
    * Sanitize results for logging
    */
-  private sanitizeResults(results: any): any {
+  private sanitizeResults(results: Record<string, unknown>[]): Record<string, unknown> {
     if (Array.isArray(results)) {
       return {
         count: results.length,
-        sample: results.slice(0, 3).map((result: any) => ({
+        sample: results.slice(0, 3).map((result: Record<string, unknown>) => ({
           organization_name: result.organization_name,
           processing_status: result.processing_status,
           overall_confidence_score: result.overall_confidence_score
@@ -308,6 +579,67 @@ class Logger {
 // Create singleton logger instance
 export const logger = new Logger();
 
+// Export healthcare data types for use in other modules (compatible with backend)
+export { HEALTHCARE_DATA_TYPES };
+export type { HealthcareDataType };
+
 // Export type definitions
-export type { LogContext, LogEntry };
 export { Logger };
+
+// Backend-compatible utility functions
+export const generateCorrelationId = (): string => {
+  return `actor_${Date.now()}_${Math.random().toString(36).substring(2, 11)}`;
+};
+
+// Specialized logger instances for different components (compatible with backend)
+export const scrapingLogger = logger.scope('scraping');
+export const apiLogger = logger.scope('api');
+export const actorLogger = logger.scope('actor');
+
+// Helper functions for common logging patterns (compatible with backend)
+export const logJobStart = (jobId: number, filename: string, totalRecords: number, correlationId?: string) => {
+  scrapingLogger.info('Job Started', {
+    jobId,
+    filename,
+    totalRecords,
+    correlationId,
+    timestamp: new Date().toISOString(),
+  });
+};
+
+export const logJobProgress = (jobId: number, processed: number, total: number, successful: number, failed: number, correlationId?: string) => {
+  scrapingLogger.info('Job Progress', {
+    jobId,
+    processed,
+    total,
+    successful,
+    failed,
+    correlationId,
+    percentage: Math.round((processed / total) * 100),
+    timestamp: new Date().toISOString(),
+  });
+};
+
+export const logJobComplete = (jobId: number, duration: number, successful: number, failed: number, correlationId?: string) => {
+  scrapingLogger.info('Job Completed', {
+    jobId,
+    duration,
+    successful,
+    failed,
+    correlationId,
+    successRate: Math.round((successful / (successful + failed)) * 100),
+    timestamp: new Date().toISOString(),
+  });
+};
+
+export const logScrapingError = (leadId: number, platform: string, error: Error, correlationId?: string, context?: Record<string, unknown>) => {
+  scrapingLogger.error('Scraping Error', {
+    leadId,
+    platform,
+    error: error.message,
+    stack: error.stack,
+    correlationId,
+    context,
+    timestamp: new Date().toISOString(),
+  });
+};

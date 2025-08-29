@@ -4,67 +4,19 @@
  */
 
 import { Actor } from 'apify';
-import { ActorOutput, EnrichmentResult, ExportConfiguration } from '../types/actor.types';
+import { 
+  ActorOutput, 
+  EnrichmentResult, 
+  ExportConfiguration,
+  BackendJobUpdate,
+  BackendApiConfig,
+  ExportRequest,
+  ExportResponse
+} from '../types/actor.types';
 import { DatasetManager } from './dataset-manager';
 import { ExportFormatter } from './export-formatter';
 import { FileGenerator } from './file-generator';
 import { logger } from '../utils/logger';
-
-export interface BackendJobUpdate {
-  jobId: number;
-  status: 'PROCESSING' | 'COMPLETED' | 'FAILED';
-  progress: {
-    processed: number;
-    total: number;
-    successCount: number;
-    failureCount: number;
-    currentStage: string;
-  };
-  results?: {
-    totalRecords: number;
-    enrichedRecords: number;
-    averageConfidence: number;
-    platformStats: {
-      googleMatches: number;
-      yelpMatches: number;
-      multiPlatformMatches: number;
-    };
-  };
-  error?: string;
-}
-
-export interface BackendApiConfig {
-  baseUrl: string;
-  apiKey?: string;
-  timeout: number;
-  retryAttempts: number;
-  enableWebhooks: boolean;
-}
-
-export interface ExportRequest {
-  jobId: number;
-  format: 'csv' | 'json' | 'xlsx';
-  includeOriginalData: boolean;
-  includeEnrichmentData: boolean;
-  includeMetadata: boolean;
-  customColumns?: string[];
-  filterOptions?: {
-    minConfidence?: number;
-    requiresManualReview?: boolean;
-    platformFilter?: 'google' | 'yelp' | 'both';
-  };
-}
-
-export interface ExportResponse {
-  success: boolean;
-  exportId: string;
-  downloadUrl?: string;
-  fileSize: number;
-  recordCount: number;
-  format: string;
-  expiresAt: string;
-  error?: string;
-}
 
 export class IntegrationLayer {
   private datasetManager: DatasetManager;
@@ -112,7 +64,7 @@ export class IntegrationLayer {
     results: EnrichmentResult[],
     jobId?: number
   ): Promise<{
-    datasetStats: any;
+    datasetStats: Record<string, unknown>;
     backendSyncStatus: 'success' | 'partial' | 'failed';
     exportFiles?: ExportResponse[];
   }> {
@@ -186,7 +138,7 @@ export class IntegrationLayer {
         includeEnrichmentData: request.includeEnrichmentData,
         includeMetadata: request.includeMetadata,
         format: request.format,
-        columnOrder: request.customColumns
+        ...(request.customColumns && { columnOrder: request.customColumns })
       };
 
       // Generate export
@@ -444,7 +396,7 @@ export class IntegrationLayer {
   /**
    * Send HTTP request to backend
    */
-  private async sendToBackend(endpoint: string, data: any): Promise<any> {
+  private async sendToBackend(endpoint: string, data: Record<string, unknown>): Promise<Record<string, unknown>> {
     const url = `${this.backendConfig.baseUrl}${endpoint}`;
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',

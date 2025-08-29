@@ -1,6 +1,6 @@
 /**
  * Shared Type Definitions
- * Matching backend interfaces for consistency across the entire system
+ * Backend-compatible interfaces for consistency across apify-actor and backend systems
  */
 
 // Apollo CSV Data Structure (exact field names from Apollo.io export)
@@ -24,8 +24,43 @@ export interface ApolloLeadData {
   seniority?: string;                         // "founder", "owner", "manager", "director"
 }
 
-// Import shared enums from the shared types module
-export { JobStatus, LeadStatus, Platform, ConfidenceLevel } from '../../../shared/types/api.types';
+// User interface compatible with backend logging requirements
+export interface User {
+  id: string;
+  email?: string;
+  type?: string;
+}
+
+// Type definitions compatible with backend (avoiding shared types import issues)
+export type JobStatus = 'PENDING' | 'IN_PROGRESS' | 'PAUSED' | 'COMPLETED' | 'FAILED';
+export type LeadStatus = 'PENDING' | 'PROCESSING' | 'COMPLETED' | 'FAILED';
+export type Platform = 'GOOGLE' | 'YELP';
+export type ConfidenceLevel = 'high' | 'medium' | 'low' | 'manual_review';
+
+// Healthcare data types for compliance logging (compatible with backend)
+export const HEALTHCARE_DATA_TYPES = {
+  LEAD_DATA: 'lead_data',
+  BUSINESS_INFO: 'business_info',
+  CONTACT_DATA: 'contact_data',
+  SCRAPING_RESULT: 'scraping_result',
+  USER_ACTION: 'user_action',
+  SYSTEM_ACCESS: 'system_access'
+} as const;
+
+export type HealthcareDataType = typeof HEALTHCARE_DATA_TYPES[keyof typeof HEALTHCARE_DATA_TYPES];
+
+// Backend-compatible location data interface
+export interface LocationData {
+  address?: string;
+  city?: string;
+  state?: string;
+  zipCode?: string;
+  country?: string;
+  coordinates?: {
+    lat: number;
+    lng: number;
+  };
+}
 
 // Core database-like interfaces for consistency
 export interface Job {

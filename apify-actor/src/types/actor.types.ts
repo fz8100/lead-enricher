@@ -181,63 +181,63 @@ export interface EnrichmentResult {
 // Output format for dataset
 export interface ActorOutput extends EnrichmentResult {
   // Flattened fields for easy CSV export
-  // Original Apollo fields
-  industry?: string;
-  first_name?: string;
-  last_name?: string;
-  name?: string;
-  organization_phone?: string;
-  personal_email?: string;
-  email?: string;
-  estimated_num_employees?: number;
-  title?: string;
-  city?: string;
-  organization_name?: string;
-  organization_market_cap?: number;
-  organization_annual_revenue?: number;
-  organization_country?: string;
-  organization_postal_code?: string;
-  organization_state?: string;
-  seniority?: string;
+  // Original Apollo fields (matching exactOptionalPropertyTypes requirements)
+  industry?: string | undefined;
+  first_name?: string | undefined;
+  last_name?: string | undefined;
+  name?: string | undefined;
+  organization_phone?: string | undefined;
+  personal_email?: string | undefined;
+  email?: string | undefined;
+  estimated_num_employees?: number | undefined;
+  title?: string | undefined;
+  city?: string | undefined;
+  organization_name?: string | undefined;
+  organization_market_cap?: number | undefined;
+  organization_annual_revenue?: number | undefined;
+  organization_country?: string | undefined;
+  organization_postal_code?: string | undefined;
+  organization_state?: string | undefined;
+  seniority?: string | undefined;
 
   // Google Places enrichment
-  google_found?: boolean;
-  google_business_name?: string;
-  google_rating?: number;
-  google_review_count?: number;
-  google_address?: string;
-  google_phone?: string;
-  google_website?: string;
-  google_categories?: string;
-  google_confidence_score?: number;
-  google_listing_url?: string;
+  google_found?: boolean | undefined;
+  google_business_name?: string | undefined;
+  google_rating?: number | undefined;
+  google_review_count?: number | undefined;
+  google_address?: string | undefined;
+  google_phone?: string | undefined;
+  google_website?: string | undefined;
+  google_categories?: string | undefined;
+  google_confidence_score?: number | undefined;
+  google_listing_url?: string | undefined;
 
   // Yelp enrichment
-  yelp_found?: boolean;
-  yelp_business_name?: string;
-  yelp_rating?: number;
-  yelp_review_count?: number;
-  yelp_address?: string;
-  yelp_phone?: string;
-  yelp_website?: string;
-  yelp_categories?: string;
-  yelp_confidence_score?: number;
-  yelp_listing_url?: string;
+  yelp_found?: boolean | undefined;
+  yelp_business_name?: string | undefined;
+  yelp_rating?: number | undefined;
+  yelp_review_count?: number | undefined;
+  yelp_address?: string | undefined;
+  yelp_phone?: string | undefined;
+  yelp_website?: string | undefined;
+  yelp_categories?: string | undefined;
+  yelp_confidence_score?: number | undefined;
+  yelp_listing_url?: string | undefined;
 
   // Matching metadata
-  overall_confidence_score?: number;
-  match_strategy?: 'single_platform' | 'multi_platform' | 'cross_validated';
-  requires_manual_review?: boolean;
-  name_match_score?: number;
-  location_match_score?: number;
-  phone_match_score?: number;
-  website_match_score?: number;
-  category_match_score?: number;
+  overall_confidence_score?: number | undefined;
+  match_strategy?: 'single_platform' | 'multi_platform' | 'cross_validated' | undefined;
+  requires_manual_review?: boolean | undefined;
+  name_match_score?: number | undefined;
+  location_match_score?: number | undefined;
+  phone_match_score?: number | undefined;
+  website_match_score?: number | undefined;
+  category_match_score?: number | undefined;
 
   // Processing metadata
   processing_status: 'completed' | 'partial' | 'failed';
-  processing_duration_ms?: number;
-  proxy_cost_usd?: number;
+  processing_duration_ms?: number | undefined;
+  proxy_cost_usd?: number | undefined;
   processed_at: string;
 }
 
@@ -298,11 +298,12 @@ export interface CostMetrics {
 
 // Export configuration
 export interface ExportConfiguration {
-  includeOriginalData: boolean;
-  includeEnrichmentData: boolean;
-  includeMetadata: boolean;
-  format: 'csv' | 'json' | 'xlsx';
-  columnOrder?: string[];
+  includeOriginalData?: boolean;
+  includeEnrichmentData?: boolean;
+  includeMetadata?: boolean;
+  format?: 'csv' | 'json' | 'xlsx';
+  columnOrder?: string[] | undefined;
+  defaultFormats?: string[];
 }
 
 // Backend integration types
@@ -372,9 +373,10 @@ export interface FileMetadata {
 // Dataset management types
 export interface DatasetConfig {
   batchSize: number;
-  maxRetries: number;
-  enableCompression: boolean;
-  validateData: boolean;
+  maxRetries?: number;
+  enableCompression?: boolean;
+  validateData?: boolean;
+  enableRealTimeUpdates?: boolean;
 }
 
 export interface DatasetStats {
@@ -383,6 +385,18 @@ export interface DatasetStats {
   failedWrites: number;
   processingTime: number;
   datasetId: string;
+}
+
+// Dataset Manager interface
+export interface DatasetManager {
+  pushData(data: EnrichmentResult): Promise<void>;
+  getStats(): Promise<DatasetStats>;
+}
+
+// Export Formatter interface
+export interface ExportFormatter {
+  formatResults(results: EnrichmentResult[], options: ExportConfiguration): unknown;
+  generateExport(data: unknown, format: string): Promise<string>;
 }
 
 // Export formatting types
@@ -458,8 +472,8 @@ export interface GooglePlacesSearchConfig {
   maxRetries: number;
   timeoutMs: number;
   confidenceThreshold: number;
-  useTextSearch: boolean;
-  useNearbySearch: boolean;
+  useTextSearch?: boolean;
+  useNearbySearch?: boolean;
   radius?: number; // meters
 }
 
@@ -495,5 +509,59 @@ export interface PerformanceMetrics {
       successes: number;
       avgResponseTime: number;
     };
+  };
+}
+
+// Processing statistics for final report
+export interface ProcessingStatistics {
+  metadata: {
+    correlationId: string;
+    processedAt: string;
+    version: string;
+  };
+  summary: {
+    totalLeads: number;
+    successfulEnrichments: number;
+    failedEnrichments: number;
+    successRate: number;
+    requiresManualReview: number;
+    manualReviewRate: number;
+  };
+  platforms: {
+    google: {
+      count: number;
+      avgRating: number;
+      avgConfidence: number;
+    };
+    yelp: {
+      count: number;
+      avgRating: number;
+      avgConfidence: number;
+    };
+  };
+  confidence: {
+    average: number;
+    distribution: {
+      veryHigh: number;
+      high: number;
+      medium: number;
+      low: number;
+      veryLow: number;
+    };
+    thresholds: {
+      autoAccept: number;
+      reviewRequired: number;
+      rejected: number;
+    };
+  };
+  errors: {
+    total: number;
+    breakdown: Record<string, number>;
+    rate: number;
+  };
+  quality: {
+    bothPlatformsFound: number;
+    singlePlatformOnly: number;
+    noPlatformData: number;
   };
 }

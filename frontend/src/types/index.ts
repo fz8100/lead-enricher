@@ -10,6 +10,9 @@ export * from '../../../shared/types/index';
 // Import frontend-specific types
 export * from './job.types';
 
+// Re-export specific types for frontend use
+export type { Lead, Job, Enrichment, MatchValidation } from '../../../shared/types/api.types';
+
 // Frontend-specific lead data interface
 export interface FrontendLead {
   id: string;
@@ -40,7 +43,7 @@ export interface ProcessingJob {
   startTime?: string;
   endTime?: string;
   estimatedTimeRemaining?: number;
-  leads: Lead[];
+  leads: import('../../../shared/types/api.types').Lead[];
 }
 
 // CSV Upload types
@@ -59,7 +62,7 @@ export interface ApiResponse<T> {
 }
 
 export type JobResponse = ApiResponse<ProcessingJob>;
-export type LeadsResponse = ApiResponse<Lead[]>;
+export type LeadsResponse = ApiResponse<import('../../../shared/types/api.types').Lead[]>;
 
 // Component prop types
 export interface BaseComponentProps {
@@ -82,7 +85,7 @@ export interface ProgressUpdate {
   jobId: string;
   progress: number;
   processedRecords: number;
-  currentRecord?: Lead;
+  currentRecord?: import('../../../shared/types/api.types').Lead;
   estimatedTimeRemaining?: number;
 }
 
@@ -196,10 +199,31 @@ export interface FrontendEnrichment extends Omit<import('../../../shared/types/a
 }
 
 export interface FrontendMatchFactors {
-  nameMatch: number;
-  phoneMatch: number;
-  addressMatch: number;
-  websiteMatch: number;
+  phoneMatch: {
+    score: number;
+    found: boolean;
+    matchedPhone?: string;
+  };
+  nameMatch: {
+    score: number;
+    similarity: number;
+    matchedName?: string;
+  };
+  addressMatch: {
+    score: number;
+    distance?: number;
+    matchedAddress?: string;
+  };
+  websiteMatch: {
+    score: number;
+    domainMatch: boolean;
+    matchedUrl?: string;
+  };
+  categoryMatch: {
+    score: number;
+    matched: boolean;
+    categories?: string[];
+  };
   overallScore: number;
 }
 

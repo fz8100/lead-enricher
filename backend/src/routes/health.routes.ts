@@ -58,7 +58,7 @@ interface DatabaseHealthStatus {
     size: string;
     freeSpace: string;
   };
-  metadata?: Record<string, any>;
+  metadata?: Record<string, unknown>;
 }
 
 interface ScrapingServicesHealth {

@@ -13,10 +13,7 @@ import {
   Play, 
   Pause, 
   XCircle,
-  TrendingUp,
-  Activity,
-  Database,
-  Search
+  TrendingUp
 } from 'lucide-react';
 
 export interface ProgressStage {
@@ -219,7 +216,7 @@ export function CircularProgress({
 // Stage Indicator Component
 export function StageIndicator({ 
   stages, 
-  currentStageId,
+  currentStageId: _currentStageId,
   orientation = 'horizontal',
   showProgress = true,
   showTiming = false,
@@ -266,7 +263,7 @@ export function StageIndicator({
   if (orientation === 'vertical') {
     return (
       <div className={cn('space-y-4', className)}>
-        {stages.map((stage, index) => (
+        {stages.map((stage, _index) => (
           <div key={stage.id} className="flex items-start gap-4">
             <div className={cn(
               'flex items-center justify-center w-10 h-10 rounded-full border-2 transition-all duration-200',
@@ -410,7 +407,7 @@ export function JobProgress({
       label: 'Enriching Data',
       description: 'Scraping Google Places and Yelp',
       status: status === 'running' ? 'active' : processedRecords > 0 ? 'completed' : 'pending',
-      progress: status === 'running' ? overallProgress : undefined
+      ...(status === 'running' && { progress: overallProgress })
     },
     {
       id: 'validation',
@@ -478,7 +475,7 @@ export function JobProgress({
         {stages && stages.length > 0 ? (
           <StageIndicator
             stages={stages}
-            currentStageId={currentStage}
+            {...(currentStage && { currentStageId: currentStage })}
             showProgress={true}
             showTiming={true}
           />

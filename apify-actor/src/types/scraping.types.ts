@@ -44,7 +44,7 @@ export interface PageInteraction {
   waitForSelector(selector: string, timeout?: number): Promise<ElementHandle | null>;
   click(selector: string): Promise<void>;
   type(selector: string, text: string): Promise<void>;
-  waitForNavigation(options?: any): Promise<void>;
+  waitForNavigation(options?: Record<string, unknown>): Promise<void>;
   screenshot(filename: string): Promise<void>;
 }
 

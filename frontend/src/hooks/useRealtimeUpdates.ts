@@ -182,7 +182,9 @@ export function useJobProgress(jobId?: number) {
           processedRecords: progressData.processedRecords,
           totalRecords: progressData.totalRecords,
           currentPhase: 'processing',
-          estimatedTimeRemaining: progressData.estimatedTimeRemaining
+          ...(progressData.estimatedTimeRemaining !== undefined && {
+            estimatedTimeRemaining: progressData.estimatedTimeRemaining
+          })
         });
         setIsLoading(false);
       }

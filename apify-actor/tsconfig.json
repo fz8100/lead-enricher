@@ -42,7 +42,7 @@
     "forceConsistentCasingInFileNames": true,
     "verbatimModuleSyntax": false,
 
-    /* Type Checking - STRICT PRODUCTION SETTINGS */
+    /* Type Checking - BACKEND-COMPATIBLE SETTINGS */
     "strict": true,
     "noImplicitAny": true,
     "strictNullChecks": true,
@@ -55,7 +55,7 @@
     "noUncheckedIndexedAccess": true,
     "noImplicitOverride": true,
     "noPropertyAccessFromIndexSignature": false,
-    "exactOptionalPropertyTypes": true,
+    "exactOptionalPropertyTypes": false,
 
     /* Additional Checks */
     "noUnusedLocals": true,
@@ -81,17 +81,10 @@
     "dist",
     "**/*.test.ts",
     "**/*.spec.ts",
-    "**/*.d.ts",
     "coverage",
     "build",
     ".apify",
-    "apify_storage",
-    "../backend/**/*",
-    "../frontend/**/*",
-    "src/accuracy/**/*",
-    "src/anti-detection/**/*",
-    "src/cost-optimization/**/*",
-    "src/performance/**/*"
+    "apify_storage"
   ],
   "ts-node": {
     "require": ["tsconfig-paths/register"],

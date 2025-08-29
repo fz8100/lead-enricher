@@ -1,0 +1,43 @@
+{
+  "title": "Lead Enricher Actor Input Schema",
+  "type": "object",
+  "schemaVersion": 1,
+  "properties": {
+    "leads": {
+      "title": "Leads to process",
+      "type": "array",
+      "description": "Array of lead data objects to enrich",
+      "editor": "json",
+      "items": {
+        "type": "object",
+        "properties": {
+          "organization_name": {
+            "type": "string",
+            "title": "Organization Name"
+          },
+          "name": {
+            "type": "string",
+            "title": "Contact Name"
+          },
+          "city": {
+            "type": "string",
+            "title": "City"
+          },
+          "organization_state": {
+            "type": "string",
+            "title": "State"
+          },
+          "phone": {
+            "type": "string",
+            "title": "Phone"
+          },
+          "website": {
+            "type": "string",
+            "title": "Website"
+          }
+        }
+      }
+    }
+  },
+  "required": ["leads"]
+}

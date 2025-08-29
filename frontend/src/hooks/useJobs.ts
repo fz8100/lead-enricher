@@ -1,6 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
-import type { ProcessingJob, UploadFormData } from '@/types';
+import type { UploadFormData } from '@/types';
 
 const QUERY_KEYS = {
   jobs: ['jobs'] as const,
@@ -21,8 +21,8 @@ export function useJobs() {
     refetchInterval: (query) => {
       const data = query.state.data;
       // Refetch more frequently if there are active jobs
-      const hasActiveJobs = data?.some((job: ProcessingJob) => 
-        job.status === 'running' || job.status === 'pending'
+      const hasActiveJobs = data?.some((job) => 
+        job.status === 'IN_PROGRESS' || job.status === 'PENDING'
       );
       return hasActiveJobs ? 2000 : false; // 2 seconds for active jobs, no refetch for completed
     },
@@ -43,7 +43,7 @@ export function useJob(id: string) {
     refetchInterval: (query) => {
       const data = query.state.data;
       // Refetch if job is still processing
-      return data?.status === 'running' || data?.status === 'pending' ? 2000 : false;
+      return data?.status === 'IN_PROGRESS' || data?.status === 'PENDING' ? 2000 : false;
     },
   });
 }
@@ -56,7 +56,7 @@ export function useJobLeads(jobId: string) {
       if (!response.success) {
         throw new Error(response.error || 'Failed to fetch leads');
       }
-      return response.data.leads || [];
+      return response.data?.leads || [];
     },
     enabled: !!jobId,
   });
@@ -73,10 +73,12 @@ export function useCreateJob() {
         void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.jobs });
         
         // Set the new job data in cache
-        queryClient.setQueryData(
-          QUERY_KEYS.job(response.data.id),
-          response.data
-        );
+        if (response.data && typeof response.data.id !== 'undefined') {
+          queryClient.setQueryData(
+            QUERY_KEYS.job(String(response.data.id)),
+            response.data
+          );
+        }
       }
     },
   });

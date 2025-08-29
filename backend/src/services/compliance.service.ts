@@ -9,7 +9,7 @@ import { logger, logAuditEvent, logComplianceEvent, HEALTHCARE_DATA_TYPES, Healt
 import productionConfig from '../config/production';
 import crypto from 'crypto';
 
-const prisma = new PrismaClient();
+const _prisma = new PrismaClient(); // Reserved for future database compliance operations
 
 export interface ComplianceReport {
   reportId: string;
@@ -235,7 +235,7 @@ class ComplianceService extends EventEmitter {
     // Check for compliance violations
     this.validateDataAccess({
       userId,
-      action,
+      _action: action,
       resourceType,
       resourceId,
       healthcareDataType,
@@ -271,14 +271,14 @@ class ComplianceService extends EventEmitter {
 
   private validateDataAccess({
     userId,
-    action,
+    _action,
     resourceType,
     resourceId,
     healthcareDataType,
     result
   }: {
     userId: string;
-    action: string;
+    _action: string;
     resourceType: string;
     resourceId: string;
     healthcareDataType: HealthcareDataType;
@@ -319,7 +319,7 @@ class ComplianceService extends EventEmitter {
   }
 
   private getRecentUserAccess(userId: string, timeWindowMs: number): any[] {
-    const cutoffTime = new Date(Date.now() - timeWindowMs);
+    const _cutoffTime = new Date(Date.now() - timeWindowMs); // Will be used for database query in full implementation
     // In a real implementation, this would query the audit log database
     return []; // Simplified for this example
   }
@@ -518,7 +518,7 @@ class ComplianceService extends EventEmitter {
     return report;
   }
 
-  private async getDataProcessingSummary(startDate: Date, endDate: Date): Promise<any> {
+  private async getDataProcessingSummary(_startDate: Date, _endDate: Date): Promise<any> {
     // In a real implementation, this would query the database
     return {
       totalLeadsProcessed: 1500,
@@ -529,7 +529,7 @@ class ComplianceService extends EventEmitter {
     };
   }
 
-  private async getAuditTrailSummary(startDate: Date, endDate: Date): Promise<any> {
+  private async getAuditTrailSummary(_startDate: Date, _endDate: Date): Promise<any> {
     // In a real implementation, this would query the audit logs
     return {
       totalAuditEvents: 5420,

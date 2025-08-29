@@ -8,7 +8,7 @@
  */
 
 import { Actor } from 'apify';
-import { log } from '@apify/log';
+import { log } from 'apify';
 import { GooglePlacesScraper } from './scrapers/google-places-scraper';
 import { YelpBusinessScraper } from './scrapers/yelp-business-scraper';
 import { ProxyManager } from './proxy/proxy-manager';
@@ -25,7 +25,7 @@ interface ProductionActorInput {
     organization_state?: string;
     phone?: string;
     website?: string;
-    [key: string]: any;
+    [key: string]: string | number | boolean | undefined;
   }>;
   enableGooglePlaces?: boolean;
   enableYelp?: boolean;
@@ -38,13 +38,44 @@ interface ProductionActorInput {
 
 // Production result interface
 interface ProductionResult {
-  originalLead: any;
+  originalLead: ProductionLead;
   success: boolean;
   error?: string;
-  googleData?: any;
-  yelpData?: any;
+  googleData?: GoogleBusinessData;
+  yelpData?: YelpBusinessData;
   confidence: number;
   processedAt: string;
+}
+
+interface ProductionLead {
+  organization_name?: string;
+  name?: string;
+  city?: string;
+  state?: string;
+  organization_state?: string;
+  phone?: string;
+  website?: string;
+  [key: string]: string | number | boolean | undefined;
+}
+
+interface GoogleBusinessData {
+  name: string;
+  address?: string;
+  phone?: string;
+  website?: string;
+  rating?: number;
+  reviewCount?: number;
+  categories?: string[];
+}
+
+interface YelpBusinessData {
+  name: string;
+  address?: string;
+  phone?: string;
+  website?: string;
+  rating?: number;
+  reviewCount?: number;
+  categories?: string[];
 }
 
 /**

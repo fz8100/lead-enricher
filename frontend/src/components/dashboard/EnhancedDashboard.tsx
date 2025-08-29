@@ -302,30 +302,40 @@ function ActiveJobsMonitor() {
       </div>
       <div className="healthcare-card-body">
         <div className="space-y-4">
-          {activeJobs.map((job) => (
-            <div key={job.id} className="border border-gray-200 rounded-lg p-4">
-              <div className="flex items-center justify-between mb-3">
-                <div>
-                  <p className="font-medium text-gray-900">{job.filename}</p>
-                  <p className="text-sm text-gray-500">
-                    {job.processedRecords} / {job.totalRecords} processed
-                  </p>
+          {activeJobs.map((job) => {
+            // Type guard to ensure safe access to job properties
+            const jobId = typeof job.id === 'number' ? job.id : 0;
+            const filename = typeof job.filename === 'string' ? job.filename : 'Unknown';
+            const processedRecords = typeof job.processedRecords === 'number' ? job.processedRecords : 0;
+            const totalRecords = typeof job.totalRecords === 'number' ? job.totalRecords : 1;
+            const status = typeof job.status === 'string' ? job.status : 'unknown';
+            const progressPercentage = totalRecords > 0 ? Math.round((processedRecords / totalRecords) * 100) : 0;
+            
+            return (
+              <div key={jobId} className="border border-gray-200 rounded-lg p-4">
+                <div className="flex items-center justify-between mb-3">
+                  <div>
+                    <p className="font-medium text-gray-900">{filename}</p>
+                    <p className="text-sm text-gray-500">
+                      {processedRecords} / {totalRecords} processed
+                    </p>
+                  </div>
+                  <div className="text-right">
+                    <p className="text-sm font-medium text-gray-900">
+                      {progressPercentage}%
+                    </p>
+                    <p className="text-xs text-gray-500">{status}</p>
+                  </div>
                 </div>
-                <div className="text-right">
-                  <p className="text-sm font-medium text-gray-900">
-                    {Math.round((job.processedRecords / job.totalRecords) * 100)}%
-                  </p>
-                  <p className="text-xs text-gray-500">{job.status}</p>
+                <div className="progress-bar">
+                  <div 
+                    className="progress-fill" 
+                    style={{ width: `${progressPercentage}%` }}
+                  />
                 </div>
               </div>
-              <div className="progress-bar">
-                <div 
-                  className="progress-fill" 
-                  style={{ width: `${(job.processedRecords / job.totalRecords) * 100}%` }}
-                />
-              </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       </div>
     </div>

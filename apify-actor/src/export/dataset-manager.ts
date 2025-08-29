@@ -5,25 +5,17 @@
 
 import { Actor } from 'apify';
 import { logger } from '../utils/logger';
-import { ActorOutput, EnrichmentResult } from '../types/actor.types';
-
-export interface DatasetConfig {
-  batchSize: number;
-  maxRetries: number;
-  enableCompression: boolean;
-  validateData: boolean;
-}
-
-export interface DatasetStats {
-  totalRecords: number;
-  successfulWrites: number;
-  failedWrites: number;
-  processingTime: number;
-  datasetId: string;
-}
+import { 
+  ActorOutput, 
+  EnrichmentResult, 
+  ScrapingResult, 
+  BusinessData,
+  DatasetConfig,
+  DatasetStats
+} from '../types/actor.types';
 
 export class DatasetManager {
-  private dataset: any = null;
+  private dataset: Awaited<ReturnType<typeof Actor.openDataset>> | null = null;
   private config: DatasetConfig;
   private stats: DatasetStats;
 
@@ -225,64 +217,65 @@ export class DatasetManager {
       // Copy all enrichment result fields
       ...result,
 
-      // Original Apollo fields
-      industry: original.industry,
-      first_name: original.first_name,
-      last_name: original.last_name,
-      name: original.name,
-      organization_phone: original.organization_phone,
-      personal_email: original.personal_email,
-      email: original.email,
-      estimated_num_employees: original.estimated_num_employees,
-      title: original.title,
-      city: original.city,
-      organization_name: original.organization_name,
-      organization_market_cap: original.organization_market_cap,
-      organization_annual_revenue: original.organization_annual_revenue,
-      organization_country: original.organization_country,
-      organization_postal_code: original.organization_postal_code,
-      organization_state: original.organization_state,
-      seniority: original.seniority,
+      // Original Apollo fields - handle undefined values properly
+      ...(original.industry !== undefined && { industry: original.industry }),
+      ...(original.first_name !== undefined && { first_name: original.first_name }),
+      ...(original.last_name !== undefined && { last_name: original.last_name }),
+      ...(original.name !== undefined && { name: original.name }),
+      ...(original.organization_phone !== undefined && { organization_phone: original.organization_phone }),
+      ...(original.personal_email !== undefined && { personal_email: original.personal_email }),
+      ...(original.email !== undefined && { email: original.email }),
+      ...(original.estimated_num_employees !== undefined && { estimated_num_employees: original.estimated_num_employees }),
+      ...(original.title !== undefined && { title: original.title }),
+      ...(original.city !== undefined && { city: original.city }),
+      ...(original.organization_name !== undefined && { organization_name: original.organization_name }),
+      ...(original.organization_market_cap !== undefined && { organization_market_cap: original.organization_market_cap }),
+      ...(original.organization_annual_revenue !== undefined && { organization_annual_revenue: original.organization_annual_revenue }),
+      ...(original.organization_country !== undefined && { organization_country: original.organization_country }),
+      ...(original.organization_postal_code !== undefined && { organization_postal_code: original.organization_postal_code }),
+      ...(original.organization_state !== undefined && { organization_state: original.organization_state }),
+      ...(original.seniority !== undefined && { seniority: original.seniority }),
 
-      // Google Places enrichment
-      google_found: !!google?.success,
-      google_business_name: google?.businessData.name,
-      google_rating: google?.businessData.rating,
-      google_review_count: google?.businessData.reviewCount,
-      google_address: google?.businessData.address,
-      google_phone: google?.businessData.phone,
-      google_website: google?.businessData.website,
-      google_categories: google?.businessData.categories?.join(', '),
-      google_confidence_score: google?.confidence,
-      google_listing_url: this.generateGoogleListingUrl(google?.businessData),
+      // Google Places enrichment - handle optional properties properly
+      ...(google?.success && { google_found: true }),
+      ...(google?.businessData.name && { google_business_name: google.businessData.name }),
+      ...(google?.businessData.rating !== undefined && { google_rating: google.businessData.rating }),
+      ...(google?.businessData.reviewCount !== undefined && { google_review_count: google.businessData.reviewCount }),
+      ...(google?.businessData.address && { google_address: google.businessData.address }),
+      ...(google?.businessData.phone && { google_phone: google.businessData.phone }),
+      ...(google?.businessData.website && { google_website: google.businessData.website }),
+      ...(google?.businessData.categories?.length && { google_categories: google.businessData.categories.join(', ') }),
+      ...(google?.confidence !== undefined && { google_confidence_score: google.confidence }),
+      ...(this.generateGoogleListingUrl(google?.businessData) && { google_listing_url: this.generateGoogleListingUrl(google?.businessData) }),
 
-      // Yelp enrichment
-      yelp_found: !!yelp?.success,
-      yelp_business_name: yelp?.businessData.name,
-      yelp_rating: yelp?.businessData.rating,
-      yelp_review_count: yelp?.businessData.reviewCount,
-      yelp_address: yelp?.businessData.address,
-      yelp_phone: yelp?.businessData.phone,
-      yelp_website: yelp?.businessData.website,
-      yelp_categories: yelp?.businessData.categories?.join(', '),
-      yelp_confidence_score: yelp?.confidence,
-      yelp_listing_url: this.generateYelpListingUrl(yelp?.businessData),
+      // Yelp enrichment - handle optional properties properly
+      ...(yelp?.success && { yelp_found: true }),
+      ...(yelp?.businessData.name && { yelp_business_name: yelp.businessData.name }),
+      ...(yelp?.businessData.rating !== undefined && { yelp_rating: yelp.businessData.rating }),
+      ...(yelp?.businessData.reviewCount !== undefined && { yelp_review_count: yelp.businessData.reviewCount }),
+      ...(yelp?.businessData.address && { yelp_address: yelp.businessData.address }),
+      ...(yelp?.businessData.phone && { yelp_phone: yelp.businessData.phone }),
+      ...(yelp?.businessData.website && { yelp_website: yelp.businessData.website }),
+      ...(yelp?.businessData.categories?.length && { yelp_categories: yelp.businessData.categories.join(', ') }),
+      ...(yelp?.confidence !== undefined && { yelp_confidence_score: yelp.confidence }),
+      ...(this.generateYelpListingUrl(yelp?.businessData) && { yelp_listing_url: this.generateYelpListingUrl(yelp?.businessData) }),
 
-      // Matching metadata
-      overall_confidence_score: result.overallConfidence,
-      match_strategy: this.determineMatchStrategy(result.platforms),
-      requires_manual_review: result.requiresManualReview || false,
-      name_match_score: this.calculateAverageNameMatchScore(result.platforms),
-      location_match_score: this.calculateAverageLocationMatchScore(result.platforms),
-      phone_match_score: this.calculateAveragePhoneMatchScore(result.platforms),
-      website_match_score: this.calculateAverageWebsiteMatchScore(result.platforms),
-      category_match_score: this.calculateAverageCategoryMatchScore(result.platforms),
+      // Matching metadata - handle optional properties properly
+      ...(result.overallConfidence !== undefined && { overall_confidence_score: result.overallConfidence }),
+      ...(this.determineMatchStrategy(result.platforms) && { match_strategy: this.determineMatchStrategy(result.platforms) }),
+      ...(result.requiresManualReview !== undefined && { requires_manual_review: result.requiresManualReview }),
+      ...(this.calculateAverageNameMatchScore(result.platforms) !== undefined && { name_match_score: this.calculateAverageNameMatchScore(result.platforms) }),
+      ...(this.calculateAverageLocationMatchScore(result.platforms) !== undefined && { location_match_score: this.calculateAverageLocationMatchScore(result.platforms) }),
+      ...(this.calculateAveragePhoneMatchScore(result.platforms) !== undefined && { phone_match_score: this.calculateAveragePhoneMatchScore(result.platforms) }),
+      ...(this.calculateAverageWebsiteMatchScore(result.platforms) !== undefined && { website_match_score: this.calculateAverageWebsiteMatchScore(result.platforms) }),
+      ...(this.calculateAverageCategoryMatchScore(result.platforms) !== undefined && { category_match_score: this.calculateAverageCategoryMatchScore(result.platforms) }),
 
-      // Processing metadata
+      // Processing metadata - required fields
       processing_status: result.success ? 'completed' : 'failed',
-      processing_duration_ms: 0, // Will be set by caller if available
-      proxy_cost_usd: this.calculateProxyCost(result.platforms),
-      processed_at: result.processedAt
+      processed_at: result.processedAt,
+      
+      // Optional processing metadata
+      ...(this.calculateProxyCost(result.platforms) > 0 && { proxy_cost_usd: this.calculateProxyCost(result.platforms) })
     };
 
     return output;
@@ -320,7 +313,7 @@ export class DatasetManager {
   /**
    * Generate Google listing URL
    */
-  private generateGoogleListingUrl(businessData?: any): string | undefined {
+  private generateGoogleListingUrl(businessData?: BusinessData): string | undefined {
     if (!businessData?.name || !businessData?.address) {
       return undefined;
     }
@@ -332,7 +325,7 @@ export class DatasetManager {
   /**
    * Generate Yelp listing URL
    */
-  private generateYelpListingUrl(businessData?: any): string | undefined {
+  private generateYelpListingUrl(businessData?: BusinessData): string | undefined {
     if (!businessData?.name || !businessData?.address) {
       return undefined;
     }
@@ -345,7 +338,7 @@ export class DatasetManager {
   /**
    * Determine match strategy based on platforms found
    */
-  private determineMatchStrategy(platforms: any[]): 'single_platform' | 'multi_platform' | 'cross_validated' {
+  private determineMatchStrategy(platforms: ScrapingResult[]): 'single_platform' | 'multi_platform' | 'cross_validated' {
     const successfulPlatforms = platforms.filter(p => p.success);
     
     if (successfulPlatforms.length === 0) {
@@ -367,7 +360,7 @@ export class DatasetManager {
   /**
    * Calculate average match scores
    */
-  private calculateAverageNameMatchScore(platforms: any[]): number | undefined {
+  private calculateAverageNameMatchScore(platforms: ScrapingResult[]): number | undefined {
     const scores = platforms
       .filter(p => p.matchFactors?.nameMatch?.score !== undefined)
       .map(p => p.matchFactors.nameMatch.score);
@@ -375,7 +368,7 @@ export class DatasetManager {
     return scores.length > 0 ? Math.round(scores.reduce((a, b) => a + b, 0) / scores.length) : undefined;
   }
 
-  private calculateAverageLocationMatchScore(platforms: any[]): number | undefined {
+  private calculateAverageLocationMatchScore(platforms: ScrapingResult[]): number | undefined {
     const scores = platforms
       .filter(p => p.matchFactors?.locationMatch?.score !== undefined)
       .map(p => p.matchFactors.locationMatch.score);
@@ -383,7 +376,7 @@ export class DatasetManager {
     return scores.length > 0 ? Math.round(scores.reduce((a, b) => a + b, 0) / scores.length) : undefined;
   }
 
-  private calculateAveragePhoneMatchScore(platforms: any[]): number | undefined {
+  private calculateAveragePhoneMatchScore(platforms: ScrapingResult[]): number | undefined {
     const scores = platforms
       .filter(p => p.matchFactors?.phoneMatch?.score !== undefined)
       .map(p => p.matchFactors.phoneMatch.score);
@@ -391,7 +384,7 @@ export class DatasetManager {
     return scores.length > 0 ? Math.round(scores.reduce((a, b) => a + b, 0) / scores.length) : undefined;
   }
 
-  private calculateAverageWebsiteMatchScore(platforms: any[]): number | undefined {
+  private calculateAverageWebsiteMatchScore(platforms: ScrapingResult[]): number | undefined {
     const scores = platforms
       .filter(p => p.matchFactors?.websiteMatch?.score !== undefined)
       .map(p => p.matchFactors.websiteMatch.score);
@@ -399,7 +392,7 @@ export class DatasetManager {
     return scores.length > 0 ? Math.round(scores.reduce((a, b) => a + b, 0) / scores.length) : undefined;
   }
 
-  private calculateAverageCategoryMatchScore(platforms: any[]): number | undefined {
+  private calculateAverageCategoryMatchScore(platforms: ScrapingResult[]): number | undefined {
     const scores = platforms
       .filter(p => p.matchFactors?.categoryMatch?.score !== undefined)
       .map(p => p.matchFactors.categoryMatch.score);
@@ -410,9 +403,8 @@ export class DatasetManager {
   /**
    * Calculate proxy cost (estimated)
    */
-  private calculateProxyCost(platforms: any[]): number {
-    // Estimate based on typical proxy costs
-    const datacenterCost = 0.001; // $0.001 per request
+  private calculateProxyCost(platforms: import('../types/actor.types').ScrapingResult[]): number {
+    // Estimate based on typical proxy costs - residential proxy usage
     const residentialCost = 0.01;  // $0.01 per request
     
     let totalCost = 0;

@@ -6,40 +6,14 @@
 import { Actor } from 'apify';
 import * as crypto from 'crypto';
 import { logger } from '../utils/logger';
-
-export interface FileGenerationOptions {
-  compression?: 'gzip' | 'none';
-  encoding?: 'utf8' | 'base64';
-  contentType?: string;
-  expirationHours?: number;
-  publicAccess?: boolean;
-}
-
-export interface FileResult {
-  fileId: string;
-  fileName: string;
-  downloadUrl: string;
-  size: number;
-  contentType: string;
-  expiresAt: string;
-  checksum: string;
-}
-
-export interface FileMetadata {
-  originalName: string;
-  size: number;
-  contentType: string;
-  encoding: string;
-  compression: string;
-  checksum: string;
-  createdAt: string;
-  expiresAt: string;
-  downloadCount: number;
-  lastAccessed?: string;
-}
+import { 
+  FileGenerationOptions,
+  FileResult,
+  FileMetadata
+} from '../types/actor.types';
 
 export class FileGenerator {
-  private keyValueStore: any = null;
+  private keyValueStore: Awaited<ReturnType<typeof Actor.openKeyValueStore>> | null = null;
   private defaultOptions: FileGenerationOptions = {
     compression: 'none',
     encoding: 'utf8',
@@ -449,7 +423,6 @@ export class FileGenerator {
     try {
       // Generate public URL using Apify's key-value store URL format
       const storeId = this.keyValueStore?.id || 'default';
-      const actorRunId = Actor.getEnv().actorRunId;
       
       // Format: https://api.apify.com/v2/key-value-stores/{storeId}/records/{key}
       const baseUrl = 'https://api.apify.com/v2/key-value-stores';
@@ -504,15 +477,21 @@ export class FileGenerator {
           // Basic CSV validation - check for consistent column count
           const lines = content.split('\n').filter(line => line.trim());
           if (lines.length > 1) {
-            const headerCols = lines[0].split(',').length;
-            for (let i = 1; i < Math.min(10, lines.length); i++) {
-              const cols = lines[i].split(',').length;
-              if (cols !== headerCols) {
-                logger.warn('CSV validation warning: inconsistent column count', {
-                  headerCols,
-                  rowCols: cols,
-                  row: i
-                });
+            const headerLine = lines[0];
+            if (headerLine) {
+              const headerCols = headerLine.split(',').length;
+              for (let i = 1; i < Math.min(10, lines.length); i++) {
+                const currentLine = lines[i];
+                if (currentLine) {
+                  const cols = currentLine.split(',').length;
+                  if (cols !== headerCols) {
+                    logger.warn('CSV validation warning: inconsistent column count', {
+                      headerCols,
+                      rowCols: cols,
+                      row: i
+                    });
+                  }
+                }
               }
             }
           }

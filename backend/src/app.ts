@@ -15,6 +15,7 @@ import path from 'path';
 import jobRoutes from './routes/jobRoutes';
 import configRoutes from './routes/configRoutes';
 import healthRoutes from './routes/health.routes';
+import apifyRoutes from './routes/apifyRoutes';
 
 // Import middleware
 import { errorHandler } from './middleware/errorHandler';
@@ -145,6 +146,7 @@ class App {
     // API routes
     this.app.use('/api/jobs', jobRoutes);
     this.app.use('/api/config', configRoutes);
+    this.app.use('/api/apify', apifyRoutes);
 
     // API documentation endpoint
     this.app.get('/api', (_req: Request, res: Response) => {

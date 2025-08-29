@@ -505,7 +505,11 @@ export class UserAgentManager {
     }
 
     // Fallback to first agent
-    return this.userAgents[0];
+    const fallback = this.userAgents[0];
+    if (!fallback) {
+      throw new Error('No user agents available');
+    }
+    return fallback;
   }
 
   /**
@@ -513,7 +517,11 @@ export class UserAgentManager {
    */
   private getRandomUserAgent(): UserAgentInfo {
     const randomIndex = Math.floor(Math.random() * this.userAgents.length);
-    return this.userAgents[randomIndex];
+    const userAgent = this.userAgents[randomIndex];
+    if (!userAgent) {
+      throw new Error('No user agents available');
+    }
+    return userAgent;
   }
 
   /**
@@ -522,6 +530,9 @@ export class UserAgentManager {
   private getSequentialUserAgent(): UserAgentInfo {
     const userAgent = this.userAgents[this.lastUsedIndex % this.userAgents.length];
     this.lastUsedIndex++;
+    if (!userAgent) {
+      throw new Error('No user agents available');
+    }
     return userAgent;
   }
 
@@ -586,7 +597,11 @@ export class UserAgentManager {
       'en-US,en;q=0.9,fr;q=0.8',
       'en-US,en;q=0.9,de;q=0.8'
     ];
-    return languages[Math.floor(Math.random() * languages.length)];
+    const selectedLanguage = languages[Math.floor(Math.random() * languages.length)];
+    if (!selectedLanguage) {
+      return 'en-US,en;q=0.9'; // fallback
+    }
+    return selectedLanguage;
   }
 
   /**

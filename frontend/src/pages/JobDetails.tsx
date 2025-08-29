@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useParams, Link } from 'react-router-dom';
-import { ArrowLeft, Download, RefreshCw, Clock, CheckCircle2, AlertCircle, ExternalLink } from 'lucide-react';
+import { ArrowLeft, Download, RefreshCw, Clock, CheckCircle2, AlertCircle, ExternalLink, Pause } from 'lucide-react';
 import { format } from 'date-fns';
 import Navigation from '@/components/layout/Navigation';
 import { jobsApi, getApifyStatusColor, getApifyPhaseDisplay } from '@/lib/api';
@@ -11,7 +11,7 @@ import { cn } from '@/utils';
 type JobStatus = 'PENDING' | 'IN_PROGRESS' | 'PAUSED' | 'COMPLETED' | 'FAILED';
 
 interface JobDetailsState {
-  job: JobData | null;
+  job: any | null;
   loading: boolean;
   error: string | null;
   refreshing: boolean;

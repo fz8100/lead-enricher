@@ -1,9 +1,6 @@
 // Re-export all shared types
 export * from './api.types';
 
-// Additional utility types for frontend
-export type { FC, ReactNode } from 'react';
-
 // Common status types
 export type Status = 'idle' | 'loading' | 'success' | 'error';
 export type RequestStatus = 'pending' | 'fulfilled' | 'rejected';

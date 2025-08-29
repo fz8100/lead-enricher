@@ -9,6 +9,21 @@ export { ExportFormatter } from './export-formatter';
 export { FileGenerator } from './file-generator';
 export { IntegrationLayer } from './integration-layer';
 
+// Import classes for factory function
+import { DatasetManager } from './dataset-manager';
+import { ExportFormatter } from './export-formatter';
+import { FileGenerator } from './file-generator';
+import { IntegrationLayer } from './integration-layer';
+
+// Import types for function signatures
+import type {
+  DatasetConfig,
+  BackendApiConfig,
+  FileGenerationOptions,
+  FormattingOptions,
+  EnrichmentResult
+} from '../types/actor.types';
+
 // Type exports for convenience
 export type {
   DatasetConfig,
@@ -22,11 +37,7 @@ export type {
   BackendJobUpdate,
   BackendApiConfig,
   ExportRequest,
-  ExportResponse
-} from '../types/actor.types';
-
-// Re-export common types
-export type {
+  ExportResponse,
   ExportConfiguration,
   ActorOutput,
   EnrichmentResult
@@ -93,7 +104,7 @@ export function createExportSystem(config: {
 /**
  * Default export configurations
  */
-export const DEFAULT_CONFIGS = {
+export const DEFAULT_EXPORT_CONFIGS = {
   dataset: {
     batchSize: 100,
     maxRetries: 3,
@@ -125,6 +136,3 @@ export const DEFAULT_CONFIGS = {
     booleanFormat: 'true_false'
   } as FormattingOptions
 };
-
-// Export convenience functions
-export { createExportSystem, DEFAULT_CONFIGS };

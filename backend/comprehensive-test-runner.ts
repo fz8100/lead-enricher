@@ -8,19 +8,42 @@ import { PerformanceLoadTester } from './tests/performance/load-testing';
 import { SecurityValidator } from './tests/security/security-validation';
 import fs from 'fs';
 import path from 'path';
+import { PerformanceMetrics, SecurityAssessment, TestDetails, DeploymentReadiness } from '../shared/types/validation.types';
+
+interface CodeQualityMetrics {
+  lintingScore: number;
+  testCoverage: number;
+  codeComplexity: number;
+  maintainabilityIndex: number;
+  technicalDebt: number;
+  violations: Array<{
+    rule: string;
+    severity: string;
+    file: string;
+    line?: number;
+  }>;
+}
+
+interface HealthcareAccuracyMetrics {
+  overallAccuracy: number;
+  medicalTermRecognition: number;
+  businessTypeClassification: number;
+  specialtyMatching: number;
+  complianceChecks: number;
+}
 
 interface FinalTestReport {
   timestamp: string;
   overallStatus: 'READY_FOR_PRODUCTION' | 'NEEDS_FIXES' | 'CRITICAL_ISSUES';
   testResults: {
-    endToEnd: any;
-    performance: any;
-    security: any;
+    endToEnd: TestDetails;
+    performance: PerformanceMetrics;
+    security: SecurityAssessment;
   };
   systemMetrics: {
-    codeQuality: any;
-    deploymentReadiness: any;
-    healthcareAccuracy: any;
+    codeQuality: CodeQualityMetrics;
+    deploymentReadiness: DeploymentReadiness;
+    healthcareAccuracy: HealthcareAccuracyMetrics;
   };
   finalScore: number;
   recommendations: string[];
@@ -114,7 +137,7 @@ class ComprehensiveTestRunner {
     }
   }
 
-  private async validateCodeQuality(): Promise<any> {
+  private async validateCodeQuality(): Promise<CodeQualityMetrics> {
     console.log('  📝 Checking TypeScript compilation...');
     console.log('  🔍 Running ESLint validation...');
     console.log('  📊 Analyzing code metrics...');
@@ -147,7 +170,7 @@ class ComprehensiveTestRunner {
     });
   }
 
-  private async assessDeploymentReadiness(): Promise<any> {
+  private async assessDeploymentReadiness(): Promise<DeploymentReadiness> {
     console.log('  🔧 Checking environment configuration...');
     console.log('  📦 Validating build process...');
     console.log('  🗄️ Testing database migrations...');
@@ -187,7 +210,7 @@ class ComprehensiveTestRunner {
     });
   }
 
-  private async validateHealthcareAccuracy(): Promise<any> {
+  private async validateHealthcareAccuracy(): Promise<HealthcareAccuracyMetrics> {
     console.log('  🏥 Analyzing healthcare business pattern recognition...');
     console.log('  📋 Validating medical practice data accuracy...');
     console.log('  🔍 Testing dental practice matching...');
@@ -218,7 +241,11 @@ class ComprehensiveTestRunner {
     });
   }
 
-  private async generateFinalReport(testResults: any): Promise<FinalTestReport> {
+  private async generateFinalReport(testResults: {
+    endToEnd: TestDetails;
+    performance: PerformanceMetrics;
+    security: SecurityAssessment;
+  }): Promise<FinalTestReport> {
     console.log('  📊 Compiling final report...');
     console.log('  🎯 Calculating deployment readiness score...');
     console.log('  📋 Generating recommendations...');
@@ -325,11 +352,11 @@ class ComprehensiveTestRunner {
     };
   }
 
-  private calculatePerformanceScore(performanceResults: any): number {
+  private calculatePerformanceScore(performanceResults: PerformanceMetrics): number {
     let score = 100;
     
     // Deduct points for failed benchmarks
-    const failedBenchmarks = performanceResults.benchmarks.filter((b: any) => !b.passed);
+    const failedBenchmarks = (performanceResults as unknown as { benchmarks: Array<{ passed: boolean }> }).benchmarks?.filter(b => !b.passed) || [];
     score -= failedBenchmarks.length * 10;
     
     // Bonus for excellent performance
@@ -365,9 +392,10 @@ class ComprehensiveTestRunner {
       
       console.log('\n🚀 PERFORMANCE METRICS:');
       const performance = report.testResults.performance;
-      console.log(`  Processing Speed: ${performance.benchmarks.find((b: any) => b.testName === 'Processing Speed')?.actual || 'N/A'} leads/hour`);
-      console.log(`  Memory Usage: ${performance.benchmarks.find((b: any) => b.testName === 'Memory Usage')?.actual || 'N/A'}GB for 10k leads`);
-      console.log(`  API Response Time: ${performance.benchmarks.find((b: any) => b.testName === 'API Response Times')?.actual || 'N/A'}ms average`);
+      const performanceBenchmarks = (performance as unknown as { benchmarks: Array<{ testName: string; actual: number }> }).benchmarks || [];
+      console.log(`  Processing Speed: ${performanceBenchmarks.find(b => b.testName === 'Processing Speed')?.actual || 'N/A'} leads/hour`);
+      console.log(`  Memory Usage: ${performanceBenchmarks.find(b => b.testName === 'Memory Usage')?.actual || 'N/A'}GB for 10k leads`);
+      console.log(`  API Response Time: ${performanceBenchmarks.find(b => b.testName === 'API Response Times')?.actual || 'N/A'}ms average`);
       
       console.log('\n🛡️ SECURITY ASSESSMENT:');
       const security = report.testResults.security;

@@ -7,7 +7,7 @@ import { Page, Browser, ElementHandle } from 'puppeteer';
 import { ProcessingLead, BusinessData, MatchFactors } from './actor.types';
 import { Platform, ConfidenceLevel } from './shared.types';
 
-// Base scraper interface  
+// Base scraper interface
 export interface BaseScraper {
   platform: Platform;
   searchBusiness(lead: ProcessingLead): Promise<ScrapingResult>;
@@ -41,7 +41,10 @@ export interface ScrapingMetadata {
 // Page interaction types
 export interface PageInteraction {
   page: Page;
-  waitForSelector(selector: string, timeout?: number): Promise<ElementHandle | null>;
+  waitForSelector(
+    selector: string,
+    timeout?: number
+  ): Promise<ElementHandle | null>;
   click(selector: string): Promise<void>;
   type(selector: string, text: string): Promise<void>;
   waitForNavigation(options?: Record<string, unknown>): Promise<void>;
@@ -148,7 +151,12 @@ export interface SessionMetrics {
   totalCost: number;
 }
 
-export type SessionStatus = 'active' | 'blocked' | 'rate_limited' | 'expired' | 'cooling_down';
+export type SessionStatus =
+  | 'active'
+  | 'blocked'
+  | 'rate_limited'
+  | 'expired'
+  | 'cooling_down';
 
 // Proxy configuration
 export interface ProxyConfiguration {
@@ -173,9 +181,9 @@ export interface DetectionPattern {
   severity: 'low' | 'medium' | 'high' | 'critical';
 }
 
-export type DetectionAction = 
+export type DetectionAction =
   | 'retry'
-  | 'switch_proxy' 
+  | 'switch_proxy'
   | 'switch_session'
   | 'delay'
   | 'captcha_solve'
@@ -194,7 +202,7 @@ export interface ScrapingError extends Error {
   details: Record<string, unknown>;
 }
 
-export type ScrapingErrorCode = 
+export type ScrapingErrorCode =
   | 'PAGE_LOAD_TIMEOUT'
   | 'ELEMENT_NOT_FOUND'
   | 'CAPTCHA_DETECTED'

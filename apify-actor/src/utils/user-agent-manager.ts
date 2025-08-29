@@ -16,11 +16,11 @@ export interface UserAgentInfo {
 
 export interface BrowserHeaders {
   'User-Agent': string;
-  'Accept': string;
+  Accept: string;
   'Accept-Language': string;
   'Accept-Encoding': string;
-  'DNT': string;
-  'Connection': string;
+  DNT: string;
+  Connection: string;
   'Upgrade-Insecure-Requests': string;
   'Sec-Fetch-Dest'?: string;
   'Sec-Fetch-Mode'?: string;
@@ -43,7 +43,7 @@ export class UserAgentManager {
     this.initializeUserAgents();
     logger.info('UserAgentManager: Initialized with user agents', {
       totalAgents: this.userAgents.length,
-      browsers: this.getBrowserDistribution()
+      browsers: this.getBrowserDistribution(),
     });
   }
 
@@ -54,116 +54,128 @@ export class UserAgentManager {
     // Chrome on Windows (Latest versions)
     this.userAgents.push(
       {
-        userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+        userAgent:
+          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
         platform: 'Windows',
         browser: 'Chrome',
         version: '131.0.0.0',
         mobile: false,
-        weight: 30
+        weight: 30,
       },
       {
-        userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36',
+        userAgent:
+          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36',
         platform: 'Windows',
         browser: 'Chrome',
         version: '130.0.0.0',
         mobile: false,
-        weight: 25
+        weight: 25,
       },
       {
-        userAgent: 'Mozilla/5.0 (Windows NT 11.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+        userAgent:
+          'Mozilla/5.0 (Windows NT 11.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
         platform: 'Windows',
         browser: 'Chrome',
         version: '131.0.0.0',
         mobile: false,
-        weight: 25
+        weight: 25,
       }
     );
 
     // Chrome on macOS
     this.userAgents.push(
       {
-        userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+        userAgent:
+          'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
         platform: 'macOS',
         browser: 'Chrome',
         version: '131.0.0.0',
         mobile: false,
-        weight: 20
+        weight: 20,
       },
       {
-        userAgent: 'Mozilla/5.0 (Macintosh; Apple M1 Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+        userAgent:
+          'Mozilla/5.0 (Macintosh; Apple M1 Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
         platform: 'macOS',
         browser: 'Chrome',
         version: '131.0.0.0',
         mobile: false,
-        weight: 22
+        weight: 22,
       },
       {
-        userAgent: 'Mozilla/5.0 (Macintosh; Apple M2 Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+        userAgent:
+          'Mozilla/5.0 (Macintosh; Apple M2 Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
         platform: 'macOS',
         browser: 'Chrome',
         version: '131.0.0.0',
         mobile: false,
-        weight: 20
+        weight: 20,
       }
     );
 
     // Firefox on Windows
     this.userAgents.push(
       {
-        userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:132.0) Gecko/20100101 Firefox/132.0',
+        userAgent:
+          'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:132.0) Gecko/20100101 Firefox/132.0',
         platform: 'Windows',
         browser: 'Firefox',
         version: '132.0',
         mobile: false,
-        weight: 15
+        weight: 15,
       },
       {
-        userAgent: 'Mozilla/5.0 (Windows NT 11.0; Win64; x64; rv:132.0) Gecko/20100101 Firefox/132.0',
+        userAgent:
+          'Mozilla/5.0 (Windows NT 11.0; Win64; x64; rv:132.0) Gecko/20100101 Firefox/132.0',
         platform: 'Windows',
         browser: 'Firefox',
         version: '132.0',
         mobile: false,
-        weight: 12
+        weight: 12,
       }
     );
 
     // Safari on macOS
     this.userAgents.push(
       {
-        userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Safari/605.1.15',
+        userAgent:
+          'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Safari/605.1.15',
         platform: 'macOS',
         browser: 'Safari',
         version: '18.1',
         mobile: false,
-        weight: 15
+        weight: 15,
       },
       {
-        userAgent: 'Mozilla/5.0 (Macintosh; Apple M1 Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Safari/605.1.15',
+        userAgent:
+          'Mozilla/5.0 (Macintosh; Apple M1 Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Safari/605.1.15',
         platform: 'macOS',
         browser: 'Safari',
         version: '18.1',
         mobile: false,
-        weight: 13
+        weight: 13,
       }
     );
 
     // Edge on Windows
     this.userAgents.push(
       {
-        userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 Edg/131.0.0.0',
+        userAgent:
+          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 Edg/131.0.0.0',
         platform: 'Windows',
         browser: 'Edge',
         version: '131.0.0.0',
         mobile: false,
-        weight: 18
+        weight: 18,
       },
       {
-        userAgent: 'Mozilla/5.0 (Windows NT 11.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 Edg/131.0.0.0',
+        userAgent:
+          'Mozilla/5.0 (Windows NT 11.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 Edg/131.0.0.0',
         platform: 'Windows',
         browser: 'Edge',
         version: '131.0.0.0',
         mobile: false,
-        weight: 16
+        weight: 16,
       }
     );
   }
@@ -171,7 +183,9 @@ export class UserAgentManager {
   /**
    * Get user agent using weighted random selection (compatible with backend)
    */
-  public getUserAgent(strategy: 'random' | 'weighted' | 'sequential' | 'session' = 'weighted'): UserAgentInfo {
+  public getUserAgent(
+    strategy: 'random' | 'weighted' | 'sequential' | 'session' = 'weighted'
+  ): UserAgentInfo {
     switch (strategy) {
       case 'session':
         return this.getSessionUserAgent();
@@ -190,19 +204,22 @@ export class UserAgentManager {
    */
   private getSessionUserAgent(): UserAgentInfo {
     const now = Date.now();
-    
+
     // Check if we need a new session
-    if (!this.sessionUserAgent || (now - this.sessionStartTime) > this.sessionDuration) {
+    if (
+      !this.sessionUserAgent ||
+      now - this.sessionStartTime > this.sessionDuration
+    ) {
       this.sessionUserAgent = this.getWeightedUserAgent();
       this.sessionStartTime = now;
-      
+
       logger.debug('UserAgentManager: New session user agent', {
         browser: this.sessionUserAgent.browser,
         platform: this.sessionUserAgent.platform,
-        version: this.sessionUserAgent.version
+        version: this.sessionUserAgent.version,
       });
     }
-    
+
     return this.sessionUserAgent;
   }
 
@@ -236,7 +253,8 @@ export class UserAgentManager {
    * Get sequential user agent
    */
   private getSequentialUserAgent(): UserAgentInfo {
-    const userAgent = this.userAgents[this.lastUsedIndex % this.userAgents.length];
+    const userAgent =
+      this.userAgents[this.lastUsedIndex % this.userAgents.length];
     this.lastUsedIndex++;
     return userAgent;
   }
@@ -244,22 +262,30 @@ export class UserAgentManager {
   /**
    * Generate browser-specific headers (compatible with backend)
    */
-  public getBrowserHeaders(userAgentInfo: UserAgentInfo, referer?: string): BrowserHeaders {
+  public getBrowserHeaders(
+    userAgentInfo: UserAgentInfo,
+    referer?: string
+  ): BrowserHeaders {
     const headers: BrowserHeaders = {
       'User-Agent': userAgentInfo.userAgent,
-      'Accept': this.getAcceptHeader(userAgentInfo.browser),
+      Accept: this.getAcceptHeader(userAgentInfo.browser),
       'Accept-Language': this.getAcceptLanguageHeader(),
       'Accept-Encoding': 'gzip, deflate, br',
-      'DNT': '1',
-      'Connection': 'keep-alive',
-      'Upgrade-Insecure-Requests': '1'
+      DNT: '1',
+      Connection: 'keep-alive',
+      'Upgrade-Insecure-Requests': '1',
     };
 
     // Add browser-specific headers
-    if (userAgentInfo.browser === 'Chrome' || userAgentInfo.browser === 'Edge') {
+    if (
+      userAgentInfo.browser === 'Chrome' ||
+      userAgentInfo.browser === 'Edge'
+    ) {
       headers['sec-ch-ua'] = this.getSecChUaHeader(userAgentInfo);
       headers['sec-ch-ua-mobile'] = userAgentInfo.mobile ? '?1' : '?0';
-      headers['sec-ch-ua-platform'] = this.getSecChUaPlatformHeader(userAgentInfo.platform);
+      headers['sec-ch-ua-platform'] = this.getSecChUaPlatformHeader(
+        userAgentInfo.platform
+      );
       headers['Sec-Fetch-Dest'] = 'document';
       headers['Sec-Fetch-Mode'] = 'navigate';
       headers['Sec-Fetch-Site'] = referer ? 'same-origin' : 'none';
@@ -300,7 +326,7 @@ export class UserAgentManager {
       'en-US,en;q=0.9,es;q=0.8',
       'en-US,en;q=0.8',
       'en-US,en;q=0.9,fr;q=0.8',
-      'en-US,en;q=0.9,de;q=0.8'
+      'en-US,en;q=0.9,de;q=0.8',
     ];
     return languages[Math.floor(Math.random() * languages.length)];
   }
@@ -310,13 +336,13 @@ export class UserAgentManager {
    */
   private getSecChUaHeader(userAgentInfo: UserAgentInfo): string {
     const version = userAgentInfo.version.split('.')[0];
-    
+
     if (userAgentInfo.browser === 'Chrome') {
       return `"Google Chrome";v="${version}", "Chromium";v="${version}", "Not.A/Brand";v="24"`;
     } else if (userAgentInfo.browser === 'Edge') {
       return `"Microsoft Edge";v="${version}", "Chromium";v="${version}", "Not.A/Brand";v="24"`;
     }
-    
+
     return `"Chromium";v="${version}", "Not.A/Brand";v="24"`;
   }
 
@@ -345,11 +371,11 @@ export class UserAgentManager {
    */
   private getBrowserDistribution(): Record<string, number> {
     const distribution: Record<string, number> = {};
-    
+
     for (const ua of this.userAgents) {
       distribution[ua.browser] = (distribution[ua.browser] || 0) + 1;
     }
-    
+
     return distribution;
   }
 
@@ -358,11 +384,11 @@ export class UserAgentManager {
    */
   public getPlatformDistribution(): Record<string, number> {
     const distribution: Record<string, number> = {};
-    
+
     for (const ua of this.userAgents) {
       distribution[ua.platform] = (distribution[ua.platform] || 0) + 1;
     }
-    
+
     return distribution;
   }
 
@@ -399,15 +425,17 @@ export class UserAgentManager {
   /**
    * Get current session info
    */
-  public getSessionInfo(): { 
-    userAgent: UserAgentInfo | null; 
-    sessionAge: number; 
-    sessionDuration: number; 
+  public getSessionInfo(): {
+    userAgent: UserAgentInfo | null;
+    sessionAge: number;
+    sessionDuration: number;
   } {
     return {
       userAgent: this.sessionUserAgent,
-      sessionAge: this.sessionUserAgent ? Date.now() - this.sessionStartTime : 0,
-      sessionDuration: this.sessionDuration
+      sessionAge: this.sessionUserAgent
+        ? Date.now() - this.sessionStartTime
+        : 0,
+      sessionDuration: this.sessionDuration,
     };
   }
 }

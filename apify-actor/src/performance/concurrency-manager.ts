@@ -14,8 +14,7 @@ import {
   QueueConfiguration,
   QueueItem,
   QueueMetrics,
-  PerformanceEvent,
-  ResourceUsage
+  ResourceUsage,
 } from './types';
 
 interface ConnectionPool {
@@ -69,28 +68,52 @@ export class ConcurrencyManager extends EventEmitter {
   private destroyed = false;
 
   // Metrics
-  private batchingMetrics: BatchingMetrics;
-  private queueMetrics: QueueMetrics;
-  private resourceUsage: ResourceUsage;
+  private batchingMetrics: BatchingMetrics = {
+    totalBatches: 0,
+    averageBatchSize: 0,
+    averageProcessingTime: 0,
+    successRate: 1,
+    locationGroups: {},
+    categoryGroups: {},
+    priorityDistribution: {
+      critical: 0,
+      high: 0,
+      medium: 0,
+      low: 0,
+    },
+  };
+  private queueMetrics: QueueMetrics = {
+    sizes: { high: 0, medium: 0, low: 0 },
+    throughput: { high: 0, medium: 0, low: 0 },
+    latency: { high: 0, medium: 0, low: 0 },
+    errors: { high: 0, medium: 0, low: 0 },
+    overflowEvents: 0,
+    totalProcessed: 0,
+  };
+  private resourceUsage: ResourceUsage = {
+    memory: { used: 0, free: 0, total: 0, percentage: 0 },
+    cpu: { usage: 0, load: [], cores: require('os').cpus().length },
+    disk: { used: 0, free: 0, total: 0, percentage: 0 },
+    network: { inbound: 0, outbound: 0, connections: 0 },
+  };
 
   constructor(
     config: Partial<ConcurrencyConfiguration> = {},
     queueConfig: Partial<QueueConfiguration> = {}
   ) {
     super();
-    
+
     this.config = this.buildConfiguration(config);
     this.queueConfig = this.buildQueueConfiguration(queueConfig);
-    
+
     this.initializeQueues();
-    this.initializeMetrics();
     this.startProcessing();
     this.startMetricsCollection();
 
     logger.info('ConcurrencyManager: Initialized', {
       maxConnections: this.config.connectionPool.maxConnections,
       batchingEnabled: this.config.batching.enabled,
-      queuePriorities: Object.keys(this.queueConfig.priorities)
+      queuePriorities: Object.keys(this.queueConfig.priorities),
     });
   }
 
@@ -110,18 +133,21 @@ export class ConcurrencyManager extends EventEmitter {
   ): Promise<string> {
     const taskId = this.generateTaskId();
     const priority = options.priority || 'medium';
-    
+
     const task: ProcessingTask<T> = {
       id: taskId,
       data,
       priority,
       category: options.category,
       location: options.location,
-      estimatedDuration: this.estimateProcessingDuration(data, options.category),
+      estimatedDuration: this.estimateProcessingDuration(
+        data,
+        options.category
+      ),
       maxRetries: options.retries || this.queueConfig.processing.retryAttempts,
       currentRetries: 0,
       createdAt: Date.now(),
-      processor
+      processor,
     };
 
     // Check if batching is beneficial
@@ -132,7 +158,7 @@ export class ConcurrencyManager extends EventEmitter {
     }
 
     this.emit('task_queued', { taskId, priority, category: options.category });
-    
+
     return taskId;
   }
 
@@ -145,45 +171,50 @@ export class ConcurrencyManager extends EventEmitter {
     strategy: BatchStrategy = 'mixed_optimization'
   ): Promise<string> {
     const batchId = this.generateBatchId();
-    
+
     const batch: ProcessingBatch<T> = {
       id: batchId,
       items,
       priority: this.determineBatchPriority(items),
       strategy,
       createdAt: Date.now(),
-      estimatedProcessingTime: this.estimateBatchProcessingTime(items, strategy),
+      estimatedProcessingTime: this.estimateBatchProcessingTime(
+        items,
+        strategy
+      ),
       metadata: {
-        retryCount: 0
-      }
+        retryCount: 0,
+      },
     };
 
     // Group by strategy
     const optimizedBatch = await this.optimizeBatch(batch);
-    
-    this.emit('batch_created', { 
-      batchId, 
-      itemCount: items.length, 
+
+    this.emit('batch_created', {
+      batchId,
+      itemCount: items.length,
       strategy,
-      estimatedTime: batch.estimatedProcessingTime
+      estimatedTime: batch.estimatedProcessingTime,
     });
 
     // Process the batch
     try {
       const results = await this.executeBatch(optimizedBatch, processor);
-      
+
       this.batchingMetrics.totalBatches++;
-      this.batchingMetrics.averageBatchSize = 
-        (this.batchingMetrics.averageBatchSize * (this.batchingMetrics.totalBatches - 1) + items.length) / 
+      this.batchingMetrics.averageBatchSize =
+        (this.batchingMetrics.averageBatchSize *
+          (this.batchingMetrics.totalBatches - 1) +
+          items.length) /
         this.batchingMetrics.totalBatches;
 
       this.emit('batch_completed', { batchId, results: results.length });
-      
+
       return batchId;
     } catch (error) {
-      this.emit('batch_failed', { 
-        batchId, 
-        error: error instanceof Error ? error.message : String(error) 
+      this.emit('batch_failed', {
+        batchId,
+        error: error instanceof Error ? error.message : String(error),
       });
       throw error;
     }
@@ -198,7 +229,7 @@ export class ConcurrencyManager extends EventEmitter {
     }
 
     const pool = this.connectionPools.get(host)!;
-    
+
     // Check circuit breaker
     if (this.isCircuitBreakerOpen(host)) {
       throw new Error(`Circuit breaker is open for host: ${host}`);
@@ -206,8 +237,11 @@ export class ConcurrencyManager extends EventEmitter {
 
     // Find available connection or create new one
     let connection = pool.connections.find(conn => !conn.active);
-    
-    if (!connection && pool.connections.length < this.config.connectionPool.maxConnections) {
+
+    if (
+      !connection &&
+      pool.connections.length < this.config.connectionPool.maxConnections
+    ) {
       connection = await this.createConnection(host, pool);
     }
 
@@ -234,7 +268,7 @@ export class ConcurrencyManager extends EventEmitter {
     connection.active = false;
     connection.requestCount++;
     pool.activeCount--;
-    
+
     // Update stats
     pool.stats.totalRequests++;
     if (success) {
@@ -246,16 +280,19 @@ export class ConcurrencyManager extends EventEmitter {
     }
 
     // Check if connection should be closed
-    if (!connection.keepAlive || 
-        connection.requestCount > 1000 || 
-        (Date.now() - connection.created) > 3600000) { // 1 hour
+    if (
+      !connection.keepAlive ||
+      connection.requestCount > 1000 ||
+      Date.now() - connection.created > 3600000
+    ) {
+      // 1 hour
       this.closeConnection(connection);
     }
 
-    this.emit('connection_released', { 
-      connectionId: connection.id, 
-      host: connection.host, 
-      success 
+    this.emit('connection_released', {
+      connectionId: connection.id,
+      host: connection.host,
+      success,
     });
   }
 
@@ -274,7 +311,7 @@ export class ConcurrencyManager extends EventEmitter {
       queues: { ...this.queueMetrics },
       connections: this.getConnectionMetrics(),
       circuitBreakers: this.getCircuitBreakerMetrics(),
-      resources: { ...this.resourceUsage }
+      resources: { ...this.resourceUsage },
     };
   }
 
@@ -283,21 +320,36 @@ export class ConcurrencyManager extends EventEmitter {
    */
   async optimizeProcessing(): Promise<void> {
     const metrics = this.getMetrics();
-    
+
     // Adjust batch sizes based on performance
-    if (metrics.batching.averageProcessingTime > 10000) { // 10 seconds
-      this.config.batching.maxBatchSize = Math.max(10, this.config.batching.maxBatchSize - 5);
-      logger.info('ConcurrencyManager: Reduced batch size due to high processing time');
-    } else if (metrics.batching.averageProcessingTime < 2000) { // 2 seconds
-      this.config.batching.maxBatchSize = Math.min(100, this.config.batching.maxBatchSize + 5);
-      logger.info('ConcurrencyManager: Increased batch size due to low processing time');
+    if (metrics.batching.averageProcessingTime > 10000) {
+      // 10 seconds
+      this.config.batching.maxBatchSize = Math.max(
+        10,
+        this.config.batching.maxBatchSize - 5
+      );
+      logger.info(
+        'ConcurrencyManager: Reduced batch size due to high processing time'
+      );
+    } else if (metrics.batching.averageProcessingTime < 2000) {
+      // 2 seconds
+      this.config.batching.maxBatchSize = Math.min(
+        100,
+        this.config.batching.maxBatchSize + 5
+      );
+      logger.info(
+        'ConcurrencyManager: Increased batch size due to low processing time'
+      );
     }
 
     // Adjust connection pool sizes based on utilization
     for (const [host, pool] of this.connectionPools) {
       const utilization = pool.activeCount / pool.connections.length;
-      
-      if (utilization > 0.9 && pool.connections.length < this.config.connectionPool.maxConnections) {
+
+      if (
+        utilization > 0.9 &&
+        pool.connections.length < this.config.connectionPool.maxConnections
+      ) {
         await this.expandConnectionPool(host);
       } else if (utilization < 0.3 && pool.connections.length > 5) {
         await this.shrinkConnectionPool(host);
@@ -332,8 +384,14 @@ export class ConcurrencyManager extends EventEmitter {
     let status: 'healthy' | 'degraded' | 'overloaded' = 'healthy';
 
     // Check queue sizes
-    const totalQueueSize = Object.values(metrics.queues.sizes).reduce((sum, size) => sum + size, 0);
-    const maxQueueSize = Object.values(this.queueConfig.queues).reduce((max, config) => max + config.maxSize, 0);
+    const totalQueueSize = Object.values(metrics.queues.sizes).reduce(
+      (sum, size) => sum + size,
+      0
+    );
+    const maxQueueSize =
+      this.config.queues.high.maxSize +
+      this.config.queues.medium.maxSize +
+      this.config.queues.low.maxSize;
     const queueUtilization = totalQueueSize / maxQueueSize;
 
     if (queueUtilization > 0.8) {
@@ -349,7 +407,8 @@ export class ConcurrencyManager extends EventEmitter {
       totalConnections += pool.connections.length;
       activeConnections += pool.activeCount;
     }
-    const connectionUtilization = totalConnections > 0 ? activeConnections / totalConnections : 0;
+    const connectionUtilization =
+      totalConnections > 0 ? activeConnections / totalConnections : 0;
 
     if (connectionUtilization > 0.9) {
       issues.push('High connection utilization');
@@ -358,13 +417,21 @@ export class ConcurrencyManager extends EventEmitter {
     }
 
     // Check error rate
-    const totalRequests = Object.values(metrics.queues.throughput).reduce((sum, rate) => sum + rate, 0);
-    const totalErrors = Object.values(metrics.queues.errors).reduce((sum, count) => sum + count, 0);
+    const totalRequests = Object.values(metrics.queues.throughput).reduce(
+      (sum, rate) => sum + rate,
+      0
+    );
+    const totalErrors = Object.values(metrics.queues.errors).reduce(
+      (sum, count) => sum + count,
+      0
+    );
     const errorRate = totalRequests > 0 ? totalErrors / totalRequests : 0;
 
     if (errorRate > 0.1) {
       issues.push('High error rate detected');
-      recommendations.push('Review error patterns and implement better retry logic');
+      recommendations.push(
+        'Review error patterns and implement better retry logic'
+      );
       status = errorRate > 0.2 ? 'overloaded' : 'degraded';
     }
 
@@ -376,8 +443,8 @@ export class ConcurrencyManager extends EventEmitter {
         queueUtilization,
         connectionUtilization,
         errorRate,
-        averageResponseTime: metrics.batching.averageProcessingTime
-      }
+        averageResponseTime: metrics.batching.averageProcessingTime,
+      },
     };
   }
 
@@ -386,7 +453,7 @@ export class ConcurrencyManager extends EventEmitter {
    */
   destroy(): void {
     if (this.destroyed) return;
-    
+
     this.destroyed = true;
 
     // Clear intervals
@@ -417,15 +484,17 @@ export class ConcurrencyManager extends EventEmitter {
   /**
    * Private helper methods
    */
-  private buildConfiguration(config: Partial<ConcurrencyConfiguration>): ConcurrencyConfiguration {
+  private buildConfiguration(
+    config: Partial<ConcurrencyConfiguration>
+  ): ConcurrencyConfiguration {
     return {
       batching: {
         enabled: true,
         maxBatchSize: 25,
         minBatchSize: 5,
         batchTimeout: 5000, // 5 seconds
-        strategy: 'mixed_optimization',
-        ...config.batching
+        strategy: 'mixed',
+        ...config.batching,
       },
       connectionPool: {
         maxConnections: 10,
@@ -434,51 +503,53 @@ export class ConcurrencyManager extends EventEmitter {
         keepAlive: true,
         keepAliveTimeout: 30000,
         reuseConnections: true,
-        ...config.connectionPool
+        ...config.connectionPool,
       },
       queues: {
         high: { maxSize: 1000, timeout: 30000 },
         medium: { maxSize: 5000, timeout: 60000 },
         low: { maxSize: 10000, timeout: 120000 },
-        ...config.queues
+        ...config.queues,
       },
       resources: {
         maxMemoryMB: 1024,
         maxConcurrentRequests: 50,
         maxRequestsPerSecond: 10,
         cpuThrottleThreshold: 80,
-        ...config.resources
+        ...config.resources,
       },
       circuitBreaker: {
         enabled: true,
         failureThreshold: 5,
         timeoutMs: 60000,
         resetTimeoutMs: 30000,
-        ...config.circuitBreaker
-      }
+        ...config.circuitBreaker,
+      },
     };
   }
 
-  private buildQueueConfiguration(config: Partial<QueueConfiguration>): QueueConfiguration {
+  private buildQueueConfiguration(
+    config: Partial<QueueConfiguration>
+  ): QueueConfiguration {
     return {
       priorities: {
         high: { weight: 3, timeout: 30000 },
         medium: { weight: 2, timeout: 60000 },
         low: { weight: 1, timeout: 120000 },
-        ...config.priorities
+        ...config.priorities,
       },
       processing: {
         concurrency: 5,
         batchSize: 10,
         retryAttempts: 3,
         retryDelay: 1000,
-        ...config.processing
+        ...config.processing,
       },
       overflow: {
         strategy: 'priority_drop',
         maxSize: 50000,
-        ...config.overflow
-      }
+        ...config.overflow,
+      },
     };
   }
 
@@ -486,39 +557,6 @@ export class ConcurrencyManager extends EventEmitter {
     this.processingQueues.set('high', []);
     this.processingQueues.set('medium', []);
     this.processingQueues.set('low', []);
-  }
-
-  private initializeMetrics(): void {
-    this.batchingMetrics = {
-      totalBatches: 0,
-      averageBatchSize: 0,
-      averageProcessingTime: 0,
-      successRate: 1,
-      locationGroups: {},
-      categoryGroups: {},
-      priorityDistribution: {
-        high: 0,
-        medium: 0,
-        low: 0,
-        critical: 0
-      }
-    };
-
-    this.queueMetrics = {
-      sizes: { high: 0, medium: 0, low: 0 },
-      throughput: { high: 0, medium: 0, low: 0 },
-      latency: { high: 0, medium: 0, low: 0 },
-      errors: { high: 0, medium: 0, low: 0 },
-      overflowEvents: 0,
-      totalProcessed: 0
-    };
-
-    this.resourceUsage = {
-      memory: { used: 0, free: 0, total: 0, percentage: 0 },
-      cpu: { usage: 0, load: [], cores: require('os').cpus().length },
-      disk: { used: 0, free: 0, total: 0, percentage: 0 },
-      network: { inbound: 0, outbound: 0, connections: 0 }
-    };
   }
 
   private startProcessing(): void {
@@ -539,18 +577,22 @@ export class ConcurrencyManager extends EventEmitter {
 
   private async processQueues(): Promise<void> {
     const priorities: CachePriority[] = ['high', 'medium', 'low'];
-    
+
     for (const priority of priorities) {
       const queue = this.processingQueues.get(priority);
       if (!queue || queue.length === 0) continue;
 
       const concurrency = this.getConcurrencyForPriority(priority);
-      const activeTasks = Array.from(this.activeTasks.values())
-        .filter(task => task.priority === priority).length;
+      const activeTasks = Array.from(this.activeTasks.values()).filter(
+        task => task.priority === priority
+      ).length;
 
       if (activeTasks < concurrency) {
-        const tasksToProcess = Math.min(concurrency - activeTasks, queue.length);
-        
+        const tasksToProcess = Math.min(
+          concurrency - activeTasks,
+          queue.length
+        );
+
         for (let i = 0; i < tasksToProcess; i++) {
           const queueItem = queue.shift();
           if (queueItem) {
@@ -568,25 +610,24 @@ export class ConcurrencyManager extends EventEmitter {
 
     try {
       const result = await task.processor(task.data);
-      
+
       task.completedAt = Date.now();
       const duration = task.completedAt - task.startedAt!;
-      
+
       this.updateProcessingMetrics(task, duration, true);
-      
+
       if (queueItem.callback) {
         queueItem.callback(undefined, result);
       }
 
-      this.emit('task_completed', { 
-        taskId: task.id, 
-        duration, 
-        priority: task.priority 
+      this.emit('task_completed', {
+        taskId: task.id,
+        duration,
+        priority: task.priority,
       });
-
     } catch (error) {
       task.currentRetries++;
-      
+
       if (task.currentRetries < task.maxRetries) {
         // Retry the task
         setTimeout(() => {
@@ -594,15 +635,17 @@ export class ConcurrencyManager extends EventEmitter {
         }, this.queueConfig.processing.retryDelay * task.currentRetries);
       } else {
         this.updateProcessingMetrics(task, Date.now() - task.startedAt!, false);
-        
+
         if (queueItem.callback) {
-          queueItem.callback(error instanceof Error ? error : new Error(String(error)));
+          queueItem.callback(
+            error instanceof Error ? error : new Error(String(error))
+          );
         }
 
-        this.emit('task_failed', { 
-          taskId: task.id, 
+        this.emit('task_failed', {
+          taskId: task.id,
           error: error instanceof Error ? error.message : String(error),
-          retries: task.currentRetries
+          retries: task.currentRetries,
         });
       }
     } finally {
@@ -612,14 +655,17 @@ export class ConcurrencyManager extends EventEmitter {
 
   private shouldBatch<T>(task: ProcessingTask<T>): boolean {
     if (!this.config.batching.enabled) return false;
-    
+
     // Check if there are similar tasks waiting
     const queue = this.processingQueues.get(task.priority);
     if (!queue) return false;
 
     const similarTasks = queue.filter(item => {
       const otherTask = item.data as ProcessingTask<any>;
-      return otherTask.category === task.category || otherTask.location === task.location;
+      return (
+        otherTask.category === task.category ||
+        otherTask.location === task.location
+      );
     });
 
     return similarTasks.length >= this.config.batching.minBatchSize;
@@ -642,11 +688,17 @@ export class ConcurrencyManager extends EventEmitter {
       createdAt: task.createdAt,
       attempts: task.currentRetries,
       maxAttempts: task.maxRetries,
-      timeout: this.queueConfig.priorities[task.priority].timeout
+      timeout:
+        this.queueConfig.priorities[
+          task.priority as keyof typeof this.queueConfig.priorities
+        ]?.timeout || 30000,
     };
 
     queue.push(queueItem);
-    this.queueMetrics.sizes[task.priority]++;
+    const priorityKey = task.priority as keyof QueueMetrics['sizes'];
+    if (this.queueMetrics.sizes[priorityKey] !== undefined) {
+      this.queueMetrics.sizes[priorityKey]++;
+    }
   }
 
   private async createConnectionPool(host: string): Promise<void> {
@@ -660,12 +712,15 @@ export class ConcurrencyManager extends EventEmitter {
         totalRequests: 0,
         successfulRequests: 0,
         failedRequests: 0,
-        averageResponseTime: 0
-      }
+        averageResponseTime: 0,
+      },
     };
 
     // Create initial connections
-    const initialConnections = Math.min(2, this.config.connectionPool.maxConnectionsPerHost);
+    const initialConnections = Math.min(
+      2,
+      this.config.connectionPool.maxConnectionsPerHost
+    );
     for (let i = 0; i < initialConnections; i++) {
       await this.createConnection(host, pool);
     }
@@ -673,7 +728,10 @@ export class ConcurrencyManager extends EventEmitter {
     this.connectionPools.set(host, pool);
   }
 
-  private async createConnection(host: string, pool: ConnectionPool): Promise<Connection> {
+  private async createConnection(
+    host: string,
+    pool: ConnectionPool
+  ): Promise<Connection> {
     const connection: Connection = {
       id: `${host}-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
       host,
@@ -681,7 +739,7 @@ export class ConcurrencyManager extends EventEmitter {
       created: Date.now(),
       lastUsed: Date.now(),
       requestCount: 0,
-      keepAlive: this.config.connectionPool.keepAlive
+      keepAlive: this.config.connectionPool.keepAlive,
     };
 
     pool.connections.push(connection);
@@ -725,48 +783,62 @@ export class ConcurrencyManager extends EventEmitter {
 
   private getConcurrencyForPriority(priority: CachePriority): number {
     const baseLimit = this.queueConfig.processing.concurrency;
-    const weights = this.queueConfig.priorities;
-    
     switch (priority) {
-      case 'high': return Math.ceil(baseLimit * 0.5);
-      case 'medium': return Math.ceil(baseLimit * 0.3);
-      case 'low': return Math.ceil(baseLimit * 0.2);
-      default: return 1;
+      case 'high':
+        return Math.ceil(baseLimit * 0.5);
+      case 'medium':
+        return Math.ceil(baseLimit * 0.3);
+      case 'low':
+        return Math.ceil(baseLimit * 0.2);
+      default:
+        return 1;
     }
   }
 
-  private updateProcessingMetrics<T>(task: ProcessingTask<T>, duration: number, success: boolean): void {
+  private updateProcessingMetrics<T>(
+    task: ProcessingTask<T>,
+    duration: number,
+    success: boolean
+  ): void {
     if (task.category) {
-      this.batchingMetrics.categoryGroups[task.category] = 
+      this.batchingMetrics.categoryGroups[task.category] =
         (this.batchingMetrics.categoryGroups[task.category] || 0) + 1;
     }
-    
+
     if (task.location) {
-      this.batchingMetrics.locationGroups[task.location] = 
+      this.batchingMetrics.locationGroups[task.location] =
         (this.batchingMetrics.locationGroups[task.location] || 0) + 1;
     }
 
     this.batchingMetrics.priorityDistribution[task.priority]++;
-    
+
     // Update average processing time
     const currentAvg = this.batchingMetrics.averageProcessingTime;
     const totalProcessed = this.queueMetrics.totalProcessed + 1;
-    this.batchingMetrics.averageProcessingTime = 
-      (currentAvg * this.queueMetrics.totalProcessed + duration) / totalProcessed;
+    this.batchingMetrics.averageProcessingTime =
+      (currentAvg * this.queueMetrics.totalProcessed + duration) /
+      totalProcessed;
 
     this.queueMetrics.totalProcessed++;
-    
+
+    const priorityKey = task.priority as keyof QueueMetrics['throughput'];
     if (success) {
-      this.queueMetrics.throughput[task.priority]++;
+      if (this.queueMetrics.throughput[priorityKey] !== undefined) {
+        this.queueMetrics.throughput[priorityKey]++;
+      }
     } else {
-      this.queueMetrics.errors[task.priority]++;
+      if (this.queueMetrics.errors[priorityKey] !== undefined) {
+        this.queueMetrics.errors[priorityKey]++;
+      }
     }
   }
 
   private collectMetrics(): void {
     // Update queue sizes
     for (const [priority, queue] of this.processingQueues) {
-      this.queueMetrics.sizes[priority as keyof typeof this.queueMetrics.sizes] = queue.length;
+      this.queueMetrics.sizes[
+        priority as keyof typeof this.queueMetrics.sizes
+      ] = queue.length;
     }
 
     // Update resource usage
@@ -775,22 +847,26 @@ export class ConcurrencyManager extends EventEmitter {
       used: memUsage.heapUsed,
       free: memUsage.heapTotal - memUsage.heapUsed,
       total: memUsage.heapTotal,
-      percentage: (memUsage.heapUsed / memUsage.heapTotal) * 100
+      percentage: (memUsage.heapUsed / memUsage.heapTotal) * 100,
     };
 
     // Update network connections
-    this.resourceUsage.network.connections = Array.from(this.connectionPools.values())
-      .reduce((total, pool) => total + pool.activeCount, 0);
+    this.resourceUsage.network.connections = Array.from(
+      this.connectionPools.values()
+    ).reduce((total, pool) => total + pool.activeCount, 0);
   }
 
   private isCircuitBreakerOpen(host: string): boolean {
     if (!this.config.circuitBreaker.enabled) return false;
-    
+
     const breaker = this.circuitBreaker.get(host);
     if (!breaker) return false;
 
-    return breaker.state === 'open' && 
-           (Date.now() - breaker.lastFailureTime) < this.config.circuitBreaker.resetTimeoutMs;
+    return (
+      breaker.state === 'open' &&
+      Date.now() - breaker.lastFailureTime <
+        this.config.circuitBreaker.resetTimeoutMs
+    );
   }
 
   private updateCircuitBreaker(host: string, success: boolean): void {
@@ -802,7 +878,7 @@ export class ConcurrencyManager extends EventEmitter {
         state: 'closed',
         failureCount: 0,
         lastFailureTime: 0,
-        successCount: 0
+        successCount: 0,
       };
       this.circuitBreaker.set(host, breaker);
     }
@@ -816,7 +892,7 @@ export class ConcurrencyManager extends EventEmitter {
     } else {
       breaker.failureCount++;
       breaker.lastFailureTime = Date.now();
-      
+
       if (breaker.failureCount >= this.config.circuitBreaker.failureThreshold) {
         breaker.state = 'open';
       }
@@ -825,13 +901,13 @@ export class ConcurrencyManager extends EventEmitter {
 
   private getConnectionMetrics(): Record<string, any> {
     const metrics: Record<string, any> = {};
-    
+
     for (const [host, pool] of this.connectionPools) {
       metrics[host] = {
         totalConnections: pool.connections.length,
         activeConnections: pool.activeCount,
         stats: pool.stats,
-        lastActivity: pool.lastActivity
+        lastActivity: pool.lastActivity,
       };
     }
 
@@ -840,27 +916,33 @@ export class ConcurrencyManager extends EventEmitter {
 
   private getCircuitBreakerMetrics(): Record<string, any> {
     const metrics: Record<string, any> = {};
-    
+
     for (const [host, breaker] of this.circuitBreaker) {
       metrics[host] = {
         state: breaker.state,
         failureCount: breaker.failureCount,
         successCount: breaker.successCount,
-        lastFailureTime: breaker.lastFailureTime
+        lastFailureTime: breaker.lastFailureTime,
       };
     }
 
     return metrics;
   }
 
-  private async expandConnectionPool(host: string): Promise<void> {
-    const pool = this.connectionPools.get(host);
-    if (!pool || pool.connections.length >= this.config.connectionPool.maxConnectionsPerHost) {
+  private async expandConnectionPool(_host: string): Promise<void> {
+    const pool = this.connectionPools.get(_host);
+    if (
+      !pool ||
+      pool.connections.length >=
+        this.config.connectionPool.maxConnectionsPerHost
+    ) {
       return;
     }
 
-    await this.createConnection(host, pool);
-    logger.debug('ConcurrencyManager: Expanded connection pool', { host, size: pool.connections.length });
+    await this.createConnection(_host, pool);
+    logger.debug('ConcurrencyManager: Expanded connection pool', {
+      size: pool.connections.length,
+    });
   }
 
   private async shrinkConnectionPool(host: string): Promise<void> {
@@ -869,23 +951,25 @@ export class ConcurrencyManager extends EventEmitter {
       return;
     }
 
-    const idleConnection = pool.connections.find(conn => 
-      !conn.active && (Date.now() - conn.lastUsed) > 300000 // 5 minutes
+    const idleConnection = pool.connections.find(
+      conn => !conn.active && Date.now() - conn.lastUsed > 300000 // 5 minutes
     );
 
     if (idleConnection) {
       this.closeConnection(idleConnection);
-      logger.debug('ConcurrencyManager: Shrunk connection pool', { host, size: pool.connections.length });
+      logger.debug('ConcurrencyManager: Shrunk connection pool', {
+        size: pool.connections.length,
+      });
     }
   }
 
   private async performMemoryOptimization(): Promise<void> {
     // Clear inactive connections
     for (const [host, pool] of this.connectionPools) {
-      const idleConnections = pool.connections.filter(conn => 
-        !conn.active && (Date.now() - conn.lastUsed) > 300000
+      const idleConnections = pool.connections.filter(
+        conn => !conn.active && Date.now() - conn.lastUsed > 300000
       );
-      
+
       idleConnections.forEach(conn => this.closeConnection(conn));
     }
 
@@ -894,8 +978,8 @@ export class ConcurrencyManager extends EventEmitter {
       global.gc();
     }
 
-    this.emit('memory_optimization_completed', { 
-      memoryUsage: process.memoryUsage() 
+    this.emit('memory_optimization_completed', {
+      memoryUsage: process.memoryUsage(),
     });
   }
 
@@ -913,10 +997,18 @@ export class ConcurrencyManager extends EventEmitter {
 
     if (category) {
       switch (category) {
-        case 'google': baseTime = 2000; break;
-        case 'yelp': baseTime = 3000; break;
-        case 'validation': baseTime = 500; break;
-        default: baseTime = 1500; break;
+        case 'google':
+          baseTime = 2000;
+          break;
+        case 'yelp':
+          baseTime = 3000;
+          break;
+        case 'validation':
+          baseTime = 500;
+          break;
+        default:
+          baseTime = 1500;
+          break;
       }
     }
 
@@ -934,50 +1026,67 @@ export class ConcurrencyManager extends EventEmitter {
     return 'low';
   }
 
-  private estimateBatchProcessingTime<T>(items: T[], strategy: BatchStrategy): number {
+  private estimateBatchProcessingTime<T>(
+    items: T[],
+    strategy: BatchStrategy
+  ): number {
     const baseTimePerItem = 2000; // 2 seconds per item
     const batchOverhead = 5000; // 5 seconds overhead
-    
+
     let efficiency = 1.0;
     switch (strategy) {
-      case 'location_based': efficiency = 0.7; break;
-      case 'category_based': efficiency = 0.8; break;
-      case 'priority_based': efficiency = 0.6; break;
-      case 'mixed_optimization': efficiency = 0.75; break;
+      case 'location_based':
+        efficiency = 0.7;
+        break;
+      case 'category_based':
+        efficiency = 0.8;
+        break;
+      case 'priority_based':
+        efficiency = 0.6;
+        break;
+      case 'mixed_optimization':
+        efficiency = 0.75;
+        break;
     }
 
-    return Math.round((baseTimePerItem * items.length * efficiency) + batchOverhead);
+    return Math.round(
+      baseTimePerItem * items.length * efficiency + batchOverhead
+    );
   }
 
-  private async optimizeBatch<T>(batch: ProcessingBatch<T>): Promise<ProcessingBatch<T>> {
+  private async optimizeBatch<T>(
+    batch: ProcessingBatch<T>
+  ): Promise<ProcessingBatch<T>> {
     // Implement batch optimization based on strategy
     // For now, return the batch as-is
     return batch;
   }
 
   private async executeBatch<T>(
-    batch: ProcessingBatch<T>, 
+    batch: ProcessingBatch<T>,
     processor: (batch: T[]) => Promise<any[]>
   ): Promise<any[]> {
     const startTime = Date.now();
-    
+
     try {
       const results = await processor(batch.items);
       const duration = Date.now() - startTime;
-      
-      this.batchingMetrics.averageProcessingTime = 
+
+      this.batchingMetrics.averageProcessingTime =
         (this.batchingMetrics.averageProcessingTime + duration) / 2;
-      
+
       return results;
     } catch (error) {
       batch.metadata.retryCount++;
-      
+
       if (batch.metadata.retryCount < 3) {
         // Retry the batch
-        await new Promise(resolve => setTimeout(resolve, 2000 * batch.metadata.retryCount));
+        await new Promise(resolve =>
+          setTimeout(resolve, 2000 * batch.metadata.retryCount)
+        );
         return this.executeBatch(batch, processor);
       }
-      
+
       throw error;
     }
   }

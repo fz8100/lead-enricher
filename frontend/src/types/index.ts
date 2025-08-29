@@ -3,15 +3,47 @@
  * Comprehensive types for the Lead Enricher frontend system
  */
 
-// Import and re-export shared types
-export * from '../../../shared/types/api.types';
-export * from '../../../shared/types/index';
-
 // Import frontend-specific types
 export * from './job.types';
 
-// Re-export specific types for frontend use
-export type { Lead, Job, Enrichment, MatchValidation } from '../../../shared/types/api.types';
+// Import specific types for local use
+import type { Lead, Job } from './job.types';
+
+// Local type definitions to avoid cross-directory imports
+export type Platform = 'GOOGLE' | 'YELP';
+export type ConfidenceLevel = 'LOW' | 'MEDIUM' | 'HIGH';
+
+export interface Enrichment {
+  id: number;
+  leadId: number;
+  platform: Platform;
+  confidence: ConfidenceLevel;
+  scrapedAt: Date;
+  googleData?: {
+    rating: number;
+    reviewCount: number;
+    website?: string;
+    phone?: string;
+    address?: string;
+  };
+  yelpData?: {
+    rating: number;
+    reviewCount: number;
+    website?: string;
+    phone?: string;
+    address?: string;
+  };
+}
+
+export interface MatchValidation {
+  isValid: boolean;
+  confidence: number;
+  factors: {
+    phoneMatch: boolean;
+    nameMatch: boolean;
+    addressMatch: boolean;
+  };
+}
 
 // Frontend-specific lead data interface
 export interface FrontendLead {
@@ -43,7 +75,7 @@ export interface ProcessingJob {
   startTime?: string;
   endTime?: string;
   estimatedTimeRemaining?: number;
-  leads: import('../../../shared/types/api.types').Lead[];
+  leads: Lead[];
 }
 
 // CSV Upload types
@@ -62,7 +94,7 @@ export interface ApiResponse<T> {
 }
 
 export type JobResponse = ApiResponse<ProcessingJob>;
-export type LeadsResponse = ApiResponse<import('../../../shared/types/api.types').Lead[]>;
+export type LeadsResponse = ApiResponse<Lead[]>;
 
 // Component prop types
 export interface BaseComponentProps {
@@ -85,7 +117,7 @@ export interface ProgressUpdate {
   jobId: string;
   progress: number;
   processedRecords: number;
-  currentRecord?: import('../../../shared/types/api.types').Lead;
+  currentRecord?: Lead;
   estimatedTimeRemaining?: number;
 }
 
@@ -183,8 +215,8 @@ export interface JobProgressResponse {
   apifyPhase?: string;
 }
 
-// Frontend-specific interfaces extending shared types
-export interface FrontendEnrichment extends Omit<import('../../../shared/types/api.types').Enrichment, 'id' | 'leadId' | 'scrapedAt'> {
+// Frontend-specific interfaces extending local types
+export interface FrontendEnrichment extends Omit<Enrichment, 'id' | 'leadId' | 'scrapedAt'> {
   // Frontend-specific enrichment properties
   googleRating?: number;
   googleReviews?: number;
@@ -193,8 +225,8 @@ export interface FrontendEnrichment extends Omit<import('../../../shared/types/a
   website?: string;
   phone?: string;
   address?: string;
-  platform: import('../../../shared/types/api.types').Platform;
-  confidence: import('../../../shared/types/api.types').ConfidenceLevel;
+  platform: Platform;
+  confidence: ConfidenceLevel;
   matchFactors: FrontendMatchFactors;
 }
 

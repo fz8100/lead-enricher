@@ -3,18 +3,32 @@
  * Enhanced bot detection, CAPTCHA recognition, and geo-blocking detection
  */
 
-import { log } from '@apify/log';
+import { Log } from '@apify/log';
+
+const log = new Log();
 
 export interface DetectionPattern {
   id: string;
   name: string;
-  type: 'captcha' | 'rate_limit' | 'geo_block' | 'bot_detection' | 'security_check' | 'maintenance';
+  type:
+    | 'captcha'
+    | 'rate_limit'
+    | 'geo_block'
+    | 'bot_detection'
+    | 'security_check'
+    | 'maintenance';
   pattern: RegExp | string;
   confidence: number; // 0-1
   severity: 'low' | 'medium' | 'high' | 'critical';
-  action: 'retry' | 'switch_proxy' | 'delay' | 'escalate_proxy' | 'abort' | 'solve_captcha';
+  action:
+    | 'retry'
+    | 'switch_proxy'
+    | 'delay'
+    | 'escalate_proxy'
+    | 'abort'
+    | 'solve_captcha';
   retryAfter?: number; // milliseconds
-  metadata?: Record<string, any>;
+  metadata?: Record<string, unknown>;
   platforms?: ('google' | 'yelp' | 'all')[];
   description: string;
 }
@@ -23,14 +37,20 @@ export interface DetectionResult {
   detected: boolean;
   pattern?: DetectionPattern;
   confidence: number;
-  extractedData?: Record<string, any>;
+  extractedData?: Record<string, unknown>;
   recommendedAction: string;
   retryAfter?: number;
-  metadata?: Record<string, any>;
+  metadata?: Record<string, unknown>;
 }
 
 export interface CaptchaChallenge {
-  type: 'recaptcha_v2' | 'recaptcha_v3' | 'hcaptcha' | 'cloudflare' | 'funcaptcha' | 'image_captcha';
+  type:
+    | 'recaptcha_v2'
+    | 'recaptcha_v3'
+    | 'hcaptcha'
+    | 'cloudflare'
+    | 'funcaptcha'
+    | 'image_captcha';
   siteKey?: string;
   action?: string;
   threshold?: number;
@@ -49,7 +69,11 @@ export interface GeoBlockInfo {
 }
 
 export interface RateLimitInfo {
-  type: 'requests_per_second' | 'requests_per_minute' | 'requests_per_hour' | 'concurrent_limit';
+  type:
+    | 'requests_per_second'
+    | 'requests_per_minute'
+    | 'requests_per_hour'
+    | 'concurrent_limit';
   limit: number;
   resetTime?: number;
   retryAfter: number;
@@ -57,7 +81,14 @@ export interface RateLimitInfo {
 }
 
 export interface BotDetectionSignal {
-  signal: 'browser_automation' | 'headless_chrome' | 'selenium' | 'puppeteer' | 'user_agent' | 'fingerprint' | 'behavior';
+  signal:
+    | 'browser_automation'
+    | 'headless_chrome'
+    | 'selenium'
+    | 'puppeteer'
+    | 'user_agent'
+    | 'fingerprint'
+    | 'behavior';
   confidence: number;
   description: string;
   mitigation: string[];
@@ -66,15 +97,23 @@ export interface BotDetectionSignal {
 export class AdvancedDetectionPatterns {
   private patterns: Map<string, DetectionPattern> = new Map();
   private detectionHistory: Map<string, DetectionResult[]> = new Map();
-  private captchaStats: Map<string, { count: number; successRate: number; avgTime: number }> = new Map();
+  private captchaStats: Map<
+    string,
+    { count: number; successRate: number; avgTime: number }
+  > = new Map();
   private geoBlockCache: Map<string, GeoBlockInfo> = new Map();
-  private rateLimitTracking: Map<string, { hits: number[]; limits: RateLimitInfo[] }> = new Map();
+  private rateLimitTracking: Map<
+    string,
+    { hits: number[]; limits: RateLimitInfo[] }
+  > = new Map();
 
   constructor() {
     this.initializeDetectionPatterns();
     this.startCleanupInterval();
 
-    log.info('AdvancedDetectionPatterns: Initialized with comprehensive detection patterns');
+    log.info(
+      'AdvancedDetectionPatterns: Initialized with comprehensive detection patterns'
+    );
   }
 
   /**
@@ -93,7 +132,7 @@ export class AdvancedDetectionPatterns {
       retryAfter: 5000,
       platforms: ['google', 'yelp'],
       description: 'Google reCAPTCHA v2 checkbox challenge detected',
-      metadata: { captchaType: 'recaptcha_v2' }
+      metadata: { captchaType: 'recaptcha_v2' },
     });
 
     this.addPattern({
@@ -106,7 +145,7 @@ export class AdvancedDetectionPatterns {
       action: 'solve_captcha',
       retryAfter: 3000,
       platforms: ['google', 'yelp'],
-      description: 'Google reCAPTCHA v3 invisible challenge detected'
+      description: 'Google reCAPTCHA v3 invisible challenge detected',
     });
 
     this.addPattern({
@@ -119,7 +158,7 @@ export class AdvancedDetectionPatterns {
       action: 'solve_captcha',
       retryAfter: 8000,
       platforms: ['all'],
-      description: 'hCaptcha challenge detected'
+      description: 'hCaptcha challenge detected',
     });
 
     this.addPattern({
@@ -132,7 +171,7 @@ export class AdvancedDetectionPatterns {
       action: 'solve_captcha',
       retryAfter: 10000,
       platforms: ['all'],
-      description: 'Cloudflare CAPTCHA challenge detected'
+      description: 'Cloudflare CAPTCHA challenge detected',
     });
 
     // Rate Limiting Patterns
@@ -146,7 +185,7 @@ export class AdvancedDetectionPatterns {
       action: 'delay',
       retryAfter: 60000,
       platforms: ['all'],
-      description: 'Standard HTTP 429 rate limiting detected'
+      description: 'Standard HTTP 429 rate limiting detected',
     });
 
     this.addPattern({
@@ -159,7 +198,7 @@ export class AdvancedDetectionPatterns {
       action: 'escalate_proxy',
       retryAfter: 300000, // 5 minutes
       platforms: ['google'],
-      description: 'Google search rate limiting detected'
+      description: 'Google search rate limiting detected',
     });
 
     this.addPattern({
@@ -172,7 +211,7 @@ export class AdvancedDetectionPatterns {
       action: 'delay',
       retryAfter: 120000, // 2 minutes
       platforms: ['yelp'],
-      description: 'Yelp API rate limiting detected'
+      description: 'Yelp API rate limiting detected',
     });
 
     // Bot Detection Patterns
@@ -186,7 +225,7 @@ export class AdvancedDetectionPatterns {
       action: 'switch_proxy',
       retryAfter: 180000, // 3 minutes
       platforms: ['all'],
-      description: 'Generic bot detection pattern found'
+      description: 'Generic bot detection pattern found',
     });
 
     this.addPattern({
@@ -198,7 +237,7 @@ export class AdvancedDetectionPatterns {
       severity: 'critical',
       action: 'abort',
       platforms: ['all'],
-      description: 'Headless Chrome detection pattern found'
+      description: 'Headless Chrome detection pattern found',
     });
 
     this.addPattern({
@@ -210,7 +249,7 @@ export class AdvancedDetectionPatterns {
       severity: 'critical',
       action: 'abort',
       platforms: ['all'],
-      description: 'Selenium WebDriver detection pattern found'
+      description: 'Selenium WebDriver detection pattern found',
     });
 
     // Geo-blocking Patterns
@@ -218,12 +257,13 @@ export class AdvancedDetectionPatterns {
       id: 'geo_block_generic',
       name: 'Generic Geo-blocking',
       type: 'geo_block',
-      pattern: /not available.*country|region.*restricted|geographic.*restriction/i,
+      pattern:
+        /not available.*country|region.*restricted|geographic.*restriction/i,
       confidence: 0.8,
       severity: 'medium',
       action: 'switch_proxy',
       platforms: ['all'],
-      description: 'Geographic restriction detected'
+      description: 'Geographic restriction detected',
     });
 
     this.addPattern({
@@ -235,7 +275,7 @@ export class AdvancedDetectionPatterns {
       severity: 'high',
       action: 'escalate_proxy',
       platforms: ['all'],
-      description: 'Cloudflare geographic blocking detected'
+      description: 'Cloudflare geographic blocking detected',
     });
 
     // Security Check Patterns
@@ -249,7 +289,7 @@ export class AdvancedDetectionPatterns {
       action: 'delay',
       retryAfter: 30000,
       platforms: ['all'],
-      description: 'Generic security check detected'
+      description: 'Generic security check detected',
     });
 
     this.addPattern({
@@ -262,7 +302,7 @@ export class AdvancedDetectionPatterns {
       action: 'delay',
       retryAfter: 15000,
       platforms: ['all'],
-      description: 'DDoS protection mechanism detected'
+      description: 'DDoS protection mechanism detected',
     });
 
     // Maintenance Patterns
@@ -270,20 +310,27 @@ export class AdvancedDetectionPatterns {
       id: 'maintenance_mode',
       name: 'Maintenance Mode',
       type: 'maintenance',
-      pattern: /maintenance.*mode|temporarily.*unavailable|scheduled.*maintenance/i,
+      pattern:
+        /maintenance.*mode|temporarily.*unavailable|scheduled.*maintenance/i,
       confidence: 0.95,
       severity: 'low',
       action: 'delay',
       retryAfter: 900000, // 15 minutes
       platforms: ['all'],
-      description: 'Website maintenance mode detected'
+      description: 'Website maintenance mode detected',
     });
 
     log.debug('AdvancedDetectionPatterns: Initialized patterns', {
       totalPatterns: this.patterns.size,
-      captchaPatterns: Array.from(this.patterns.values()).filter(p => p.type === 'captcha').length,
-      rateLimitPatterns: Array.from(this.patterns.values()).filter(p => p.type === 'rate_limit').length,
-      botDetectionPatterns: Array.from(this.patterns.values()).filter(p => p.type === 'bot_detection').length
+      captchaPatterns: Array.from(this.patterns.values()).filter(
+        p => p.type === 'captcha'
+      ).length,
+      rateLimitPatterns: Array.from(this.patterns.values()).filter(
+        p => p.type === 'rate_limit'
+      ).length,
+      botDetectionPatterns: Array.from(this.patterns.values()).filter(
+        p => p.type === 'bot_detection'
+      ).length,
     });
   }
 
@@ -303,16 +350,26 @@ export class AdvancedDetectionPatterns {
     headers?: Record<string, string>,
     url?: string
   ): DetectionResult {
-    const detectedPatterns: Array<{ pattern: DetectionPattern; confidence: number; metadata?: Record<string, any> }> = [];
+    const detectedPatterns: Array<{
+      pattern: DetectionPattern;
+      confidence: number;
+      metadata?: Record<string, unknown>;
+    }> = [];
 
     // Analyze content against all patterns
     for (const pattern of this.patterns.values()) {
-      const match = this.testPattern(pattern, content, statusCode, headers, url);
+      const match = this.testPattern(
+        pattern,
+        content,
+        statusCode,
+        headers,
+        url
+      );
       if (match.detected) {
         detectedPatterns.push({
           pattern,
           confidence: match.confidence,
-          metadata: match.metadata
+          metadata: match.metadata,
         });
       }
     }
@@ -322,7 +379,7 @@ export class AdvancedDetectionPatterns {
       return {
         detected: false,
         confidence: 0,
-        recommendedAction: 'continue'
+        recommendedAction: 'continue',
       };
     }
 
@@ -346,21 +403,21 @@ export class AdvancedDetectionPatterns {
         allDetections: detectedPatterns.map(d => ({
           id: d.pattern.id,
           confidence: d.confidence,
-          severity: d.pattern.severity
+          severity: d.pattern.severity,
         })),
-        analysisTimestamp: new Date().toISOString()
-      }
+        analysisTimestamp: new Date().toISOString(),
+      },
     };
 
     // Record detection for statistics
     this.recordDetection(url || 'unknown', result);
 
-    log.warn('AdvancedDetectionPatterns: Pattern detected', {
+    log.warning('AdvancedDetectionPatterns: Pattern detected', {
       patternId: bestMatch.pattern.id,
       patternName: bestMatch.pattern.name,
       confidence: bestMatch.confidence,
       action: bestMatch.pattern.action,
-      url: url?.substring(0, 100)
+      url: url?.substring(0, 100),
     });
 
     return result;
@@ -375,10 +432,14 @@ export class AdvancedDetectionPatterns {
     statusCode?: number,
     headers?: Record<string, string>,
     url?: string
-  ): { detected: boolean; confidence: number; metadata?: Record<string, any> } {
+  ): {
+    detected: boolean;
+    confidence: number;
+    metadata?: Record<string, unknown>;
+  } {
     let detected = false;
     let confidence = 0;
-    let metadata: Record<string, any> = {};
+    let metadata: Record<string, unknown> = {};
 
     // Test against content
     if (typeof pattern.pattern === 'string') {
@@ -398,7 +459,7 @@ export class AdvancedDetectionPatterns {
           detected = statusCode === 429 || statusCode === 503;
           break;
         case 'geo_block':
-          detected = statusCode === 403 && headers?.['cf-ray']; // Cloudflare geo-block
+          detected = statusCode === 403 && !!headers?.['cf-ray']; // Cloudflare geo-block
           break;
         case 'captcha':
           detected = statusCode === 403 && content.includes('captcha');
@@ -409,12 +470,12 @@ export class AdvancedDetectionPatterns {
     // Adjust confidence based on context
     if (detected) {
       confidence = pattern.confidence;
-      
+
       // Boost confidence for specific indicators
       if (statusCode === 429 && pattern.type === 'rate_limit') {
         confidence = Math.min(1.0, confidence + 0.1);
       }
-      
+
       if (headers?.['cf-ray'] && pattern.id.includes('cloudflare')) {
         confidence = Math.min(1.0, confidence + 0.05);
       }
@@ -438,15 +499,18 @@ export class AdvancedDetectionPatterns {
   private extractCaptchaInfo(content: string): CaptchaChallenge {
     const captchaInfo: Partial<CaptchaChallenge> = {
       difficulty: 'medium',
-      estimatedSolveTime: 15
+      estimatedSolveTime: 15,
     };
 
     // Detect reCAPTCHA
     const recaptchaMatch = content.match(/data-sitekey="([^"]+)"/i);
     if (recaptchaMatch) {
-      captchaInfo.type = content.includes('grecaptcha.execute') ? 'recaptcha_v3' : 'recaptcha_v2';
+      captchaInfo.type = content.includes('grecaptcha.execute')
+        ? 'recaptcha_v3'
+        : 'recaptcha_v2';
       captchaInfo.siteKey = recaptchaMatch[1];
-      captchaInfo.estimatedSolveTime = captchaInfo.type === 'recaptcha_v3' ? 5 : 15;
+      captchaInfo.estimatedSolveTime =
+        captchaInfo.type === 'recaptcha_v3' ? 5 : 15;
     }
 
     // Detect hCaptcha
@@ -468,11 +532,14 @@ export class AdvancedDetectionPatterns {
   /**
    * Extract geo-blocking information
    */
-  private extractGeoBlockInfo(content: string, headers?: Record<string, string>): GeoBlockInfo {
+  private extractGeoBlockInfo(
+    content: string,
+    headers?: Record<string, string>
+  ): GeoBlockInfo {
     const geoBlockInfo: GeoBlockInfo = {
       blockedCountries: [],
       bypassMethods: ['proxy', 'vpn'],
-      confidence: 0.7
+      confidence: 0.7,
     };
 
     // Extract country codes from content
@@ -490,7 +557,9 @@ export class AdvancedDetectionPatterns {
     }
 
     // Extract message
-    const messageMatch = content.match(/<p[^>]*>([^<]*(?:not available|restricted|blocked)[^<]*)<\/p>/i);
+    const messageMatch = content.match(
+      /<p[^>]*>([^<]*(?:not available|restricted|blocked)[^<]*)<\/p>/i
+    );
     if (messageMatch) {
       geoBlockInfo.message = messageMatch[1].trim();
     }
@@ -501,11 +570,14 @@ export class AdvancedDetectionPatterns {
   /**
    * Extract rate limit information
    */
-  private extractRateLimitInfo(content: string, headers?: Record<string, string>): RateLimitInfo {
+  private extractRateLimitInfo(
+    content: string,
+    headers?: Record<string, string>
+  ): RateLimitInfo {
     const rateLimitInfo: RateLimitInfo = {
       type: 'requests_per_minute',
       limit: 60,
-      retryAfter: 60000
+      retryAfter: 60000,
     };
 
     // Check rate limit headers
@@ -522,10 +594,13 @@ export class AdvancedDetectionPatterns {
     }
 
     // Extract from content
-    const limitMatch = content.match(/(\d+)\s*requests?\s*per\s*(second|minute|hour)/i);
+    const limitMatch = content.match(
+      /(\d+)\s*requests?\s*per\s*(second|minute|hour)/i
+    );
     if (limitMatch) {
       rateLimitInfo.limit = parseInt(limitMatch[1]);
-      rateLimitInfo.type = `requests_per_${limitMatch[2].toLowerCase()}` as RateLimitInfo['type'];
+      rateLimitInfo.type =
+        `requests_per_${limitMatch[2].toLowerCase()}` as RateLimitInfo['type'];
     }
 
     return rateLimitInfo;
@@ -537,13 +612,13 @@ export class AdvancedDetectionPatterns {
   private recordDetection(url: string, result: DetectionResult): void {
     const urlKey = this.sanitizeUrl(url);
     const history = this.detectionHistory.get(urlKey) || [];
-    
+
     history.push({
       ...result,
       metadata: {
         ...result.metadata,
-        timestamp: Date.now()
-      }
+        timestamp: Date.now(),
+      },
     });
 
     // Keep only last 10 detections per URL
@@ -566,7 +641,7 @@ export class AdvancedDetectionPatterns {
     const stats = this.captchaStats.get(captchaId) || {
       count: 0,
       successRate: 0,
-      avgTime: 0
+      avgTime: 0,
     };
 
     stats.count++;
@@ -592,8 +667,13 @@ export class AdvancedDetectionPatterns {
    * Check if specific detection pattern is blocked
    */
   public isBlockingDetected(content: string, statusCode?: number): boolean {
-    const blockingTypes = ['captcha', 'rate_limit', 'bot_detection', 'geo_block'];
-    
+    const blockingTypes = [
+      'captcha',
+      'rate_limit',
+      'bot_detection',
+      'geo_block',
+    ];
+
     for (const pattern of this.patterns.values()) {
       if (blockingTypes.includes(pattern.type)) {
         const match = this.testPattern(pattern, content, statusCode);
@@ -612,7 +692,7 @@ export class AdvancedDetectionPatterns {
   public getRecommendations(url: string): string[] {
     const urlKey = this.sanitizeUrl(url);
     const history = this.detectionHistory.get(urlKey) || [];
-    
+
     if (history.length === 0) {
       return ['Continue normal operation'];
     }
@@ -634,14 +714,20 @@ export class AdvancedDetectionPatterns {
       switch (patternType) {
         case 'captcha':
           if (count >= 2) {
-            recommendations.push('Consider implementing CAPTCHA solving service');
-            recommendations.push('Switch to residential proxies for better success rate');
+            recommendations.push(
+              'Consider implementing CAPTCHA solving service'
+            );
+            recommendations.push(
+              'Switch to residential proxies for better success rate'
+            );
           }
           break;
         case 'rate_limit':
           if (count >= 2) {
             recommendations.push('Implement exponential backoff strategy');
-            recommendations.push('Distribute requests across multiple proxy groups');
+            recommendations.push(
+              'Distribute requests across multiple proxy groups'
+            );
           }
           break;
         case 'bot_detection':
@@ -650,13 +736,17 @@ export class AdvancedDetectionPatterns {
           break;
         case 'geo_block':
           recommendations.push('Switch to proxies from allowed countries');
-          recommendations.push('Use residential proxies to bypass geo-restrictions');
+          recommendations.push(
+            'Use residential proxies to bypass geo-restrictions'
+          );
           break;
       }
     }
 
     if (recommendations.length === 0) {
-      recommendations.push('Monitor for patterns and adjust strategy as needed');
+      recommendations.push(
+        'Monitor for patterns and adjust strategy as needed'
+      );
     }
 
     return recommendations;
@@ -676,7 +766,10 @@ export class AdvancedDetectionPatterns {
       timestamp: number;
       confidence: number;
     }>;
-    captchaStats: Record<string, { count: number; successRate: number; avgTime: number }>;
+    captchaStats: Record<
+      string,
+      { count: number; successRate: number; avgTime: number }
+    >;
   } {
     const allDetections = Array.from(this.detectionHistory.values()).flat();
     const totalDetections = allDetections.length;
@@ -687,20 +780,30 @@ export class AdvancedDetectionPatterns {
 
     for (const detection of allDetections) {
       if (detection.pattern) {
-        detectionsByType[detection.pattern.type] = (detectionsByType[detection.pattern.type] || 0) + 1;
-        detectionsByPattern[detection.pattern.id] = (detectionsByPattern[detection.pattern.id] || 0) + 1;
+        detectionsByType[detection.pattern.type] =
+          (detectionsByType[detection.pattern.type] || 0) + 1;
+        detectionsByPattern[detection.pattern.id] =
+          (detectionsByPattern[detection.pattern.id] || 0) + 1;
       }
     }
 
     // Recent detections (last 24 hours)
     const dayAgo = Date.now() - 24 * 60 * 60 * 1000;
     const recentDetections = allDetections
-      .filter(d => d.metadata?.timestamp && d.metadata.timestamp > dayAgo)
+      .filter(
+        d =>
+          d.metadata?.timestamp &&
+          typeof d.metadata.timestamp === 'number' &&
+          d.metadata.timestamp > dayAgo
+      )
       .map(d => ({
         url: 'sanitized', // Don't expose full URLs
         pattern: d.pattern?.name || 'unknown',
-        timestamp: d.metadata?.timestamp || 0,
-        confidence: d.confidence
+        timestamp:
+          typeof d.metadata?.timestamp === 'number'
+            ? d.metadata.timestamp
+            : Date.now(),
+        confidence: d.confidence,
       }))
       .sort((a, b) => b.timestamp - a.timestamp)
       .slice(0, 20); // Last 20 recent detections
@@ -711,7 +814,7 @@ export class AdvancedDetectionPatterns {
       detectionsByPattern,
       detectionsFound: Object.keys(detectionsByType).length,
       recentDetections,
-      captchaStats: Object.fromEntries(this.captchaStats)
+      captchaStats: Object.fromEntries(this.captchaStats),
     };
   }
 
@@ -726,7 +829,7 @@ export class AdvancedDetectionPatterns {
       id,
       name: pattern.name,
       type: pattern.type,
-      severity: pattern.severity
+      severity: pattern.severity,
     });
   }
 
@@ -735,11 +838,11 @@ export class AdvancedDetectionPatterns {
    */
   public removePattern(patternId: string): boolean {
     const removed = this.patterns.delete(patternId);
-    
+
     if (removed) {
       log.info('AdvancedDetectionPatterns: Removed pattern', { patternId });
     }
-    
+
     return removed;
   }
 
@@ -763,7 +866,7 @@ export class AdvancedDetectionPatterns {
   public clearHistory(): void {
     this.detectionHistory.clear();
     this.captchaStats.clear();
-    
+
     log.info('AdvancedDetectionPatterns: Cleared detection history');
   }
 
@@ -771,9 +874,12 @@ export class AdvancedDetectionPatterns {
    * Start cleanup interval for old data
    */
   private startCleanupInterval(): void {
-    setInterval(() => {
-      this.cleanupOldData();
-    }, 60 * 60 * 1000); // Every hour
+    setInterval(
+      () => {
+        this.cleanupOldData();
+      },
+      60 * 60 * 1000
+    ); // Every hour
   }
 
   /**
@@ -786,10 +892,13 @@ export class AdvancedDetectionPatterns {
 
     // Clean up old detection history
     for (const [url, history] of this.detectionHistory.entries()) {
-      const recentHistory = history.filter(d => 
-        d.metadata?.timestamp && d.metadata.timestamp > weekAgo
+      const recentHistory = history.filter(
+        (d: DetectionResult) =>
+          d.metadata?.timestamp &&
+          typeof d.metadata.timestamp === 'number' &&
+          d.metadata.timestamp > weekAgo
       );
-      
+
       if (recentHistory.length === 0) {
         this.detectionHistory.delete(url);
         cleanedUrls++;
@@ -803,7 +912,7 @@ export class AdvancedDetectionPatterns {
       log.debug('AdvancedDetectionPatterns: Cleaned up old data', {
         cleanedUrls,
         cleanedDetections,
-        remainingUrls: this.detectionHistory.size
+        remainingUrls: this.detectionHistory.size,
       });
     }
   }
@@ -822,10 +931,10 @@ export class AdvancedDetectionPatterns {
     for (const pattern of patterns) {
       this.patterns.set(pattern.id, pattern);
     }
-    
+
     log.info('AdvancedDetectionPatterns: Imported patterns', {
       importedCount: patterns.length,
-      totalPatterns: this.patterns.size
+      totalPatterns: this.patterns.size,
     });
   }
 

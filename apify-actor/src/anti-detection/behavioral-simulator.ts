@@ -3,7 +3,9 @@
  * Mimics human-like interactions to avoid bot detection
  */
 
-import { log } from '@apify/log';
+import { Log } from '@apify/log';
+
+const log = new Log();
 
 export interface MouseMovement {
   x: number;
@@ -62,7 +64,13 @@ export interface BehaviorSession {
   startTime: Date;
   lastActivity: Date;
   interactionCount: number;
-  currentState: 'idle' | 'reading' | 'scrolling' | 'clicking' | 'typing' | 'navigating';
+  currentState:
+    | 'idle'
+    | 'reading'
+    | 'scrolling'
+    | 'clicking'
+    | 'typing'
+    | 'navigating';
   fatigue: number; // 0-1, affects timing and accuracy
   sessionDuration: number;
 }
@@ -76,7 +84,7 @@ export class BehavioralSimulator {
   constructor() {
     this.initializeBehaviorProfiles();
     this.startSessionCleanup();
-    
+
     log.info('BehavioralSimulator: Initialized with human behavior patterns');
   }
 
@@ -89,11 +97,11 @@ export class BehavioralSimulator {
       this.createCasualUserProfile(),
       this.createExperiencedUserProfile(),
       this.createHurriedUserProfile(),
-      this.createDetailOrientedUserProfile()
+      this.createDetailOrientedUserProfile(),
     ];
 
     log.debug('BehavioralSimulator: Created behavior profiles', {
-      profileCount: this.behaviorProfiles.length
+      profileCount: this.behaviorProfiles.length,
     });
   }
 
@@ -110,21 +118,21 @@ export class BehavioralSimulator {
         initialDelay: 800 + Math.random() * 1200, // 0.8-2s
         betweenInteractions: [200, 300, 150, 400, 250], // Consistent timing
         focusGainDelay: 150 + Math.random() * 100, // Quick focus
-        readingPauses: [1200, 1800, 900, 1500] // Moderate reading time
+        readingPauses: [1200, 1800, 900, 1500], // Moderate reading time
       },
       attentionSpan: {
         averagePageTime: 25000, // 25 seconds
         variability: 0.3, // ±30%
         quickExitProbability: 0.1, // Low bounce rate
-        deepEngagementProbability: 0.4 // High engagement
+        deepEngagementProbability: 0.4, // High engagement
       },
       clickPatterns: {
         accuracy: 0.95, // Very accurate
         doubleClickProbability: 0.02, // Rare mistakes
         rightClickProbability: 0.05, // Occasional right clicks
         hoverBeforeClick: true,
-        hoverDuration: 200 + Math.random() * 150
-      }
+        hoverDuration: 200 + Math.random() * 150,
+      },
     };
   }
 
@@ -141,21 +149,21 @@ export class BehavioralSimulator {
         initialDelay: 1500 + Math.random() * 2000, // 1.5-3.5s
         betweenInteractions: [400, 600, 300, 800, 1200], // More variable
         focusGainDelay: 300 + Math.random() * 200,
-        readingPauses: [2000, 3000, 1500, 2500, 4000] // Longer reading
+        readingPauses: [2000, 3000, 1500, 2500, 4000], // Longer reading
       },
       attentionSpan: {
         averagePageTime: 35000, // 35 seconds
         variability: 0.5, // ±50%
         quickExitProbability: 0.2,
-        deepEngagementProbability: 0.3
+        deepEngagementProbability: 0.3,
       },
       clickPatterns: {
         accuracy: 0.85, // Good accuracy
         doubleClickProbability: 0.08, // Some mistakes
         rightClickProbability: 0.12, // More exploration
         hoverBeforeClick: Math.random() > 0.3, // Sometimes hover
-        hoverDuration: 300 + Math.random() * 200
-      }
+        hoverDuration: 300 + Math.random() * 200,
+      },
     };
   }
 
@@ -172,21 +180,21 @@ export class BehavioralSimulator {
         initialDelay: 400 + Math.random() * 600, // Quick start
         betweenInteractions: [150, 200, 100, 250, 180], // Fast interactions
         focusGainDelay: 50 + Math.random() * 50,
-        readingPauses: [800, 1200, 600, 1000] // Quick reading
+        readingPauses: [800, 1200, 600, 1000], // Quick reading
       },
       attentionSpan: {
         averagePageTime: 18000, // 18 seconds
         variability: 0.2, // ±20%
         quickExitProbability: 0.3, // Higher bounce
-        deepEngagementProbability: 0.2 // Lower engagement
+        deepEngagementProbability: 0.2, // Lower engagement
       },
       clickPatterns: {
         accuracy: 0.98, // Very accurate
         doubleClickProbability: 0.01, // Rare mistakes
         rightClickProbability: 0.15, // Shortcuts usage
         hoverBeforeClick: false, // Direct clicking
-        hoverDuration: 50 + Math.random() * 50
-      }
+        hoverDuration: 50 + Math.random() * 50,
+      },
     };
   }
 
@@ -203,21 +211,21 @@ export class BehavioralSimulator {
         initialDelay: 200 + Math.random() * 400, // Very quick
         betweenInteractions: [100, 80, 150, 120, 90], // Fast but inconsistent
         focusGainDelay: 30 + Math.random() * 70,
-        readingPauses: [500, 800, 400, 600] // Quick scanning
+        readingPauses: [500, 800, 400, 600], // Quick scanning
       },
       attentionSpan: {
         averagePageTime: 12000, // 12 seconds
         variability: 0.4, // ±40%
         quickExitProbability: 0.4, // High bounce
-        deepEngagementProbability: 0.1 // Low engagement
+        deepEngagementProbability: 0.1, // Low engagement
       },
       clickPatterns: {
         accuracy: 0.75, // Less accurate due to speed
         doubleClickProbability: 0.12, // More mistakes
         rightClickProbability: 0.08, // Less exploration
         hoverBeforeClick: false,
-        hoverDuration: 20 + Math.random() * 30
-      }
+        hoverDuration: 20 + Math.random() * 30,
+      },
     };
   }
 
@@ -234,28 +242,30 @@ export class BehavioralSimulator {
         initialDelay: 2000 + Math.random() * 2000, // Deliberate start
         betweenInteractions: [600, 800, 500, 1000, 750], // Thoughtful timing
         focusGainDelay: 400 + Math.random() * 200,
-        readingPauses: [3000, 4500, 2500, 3500, 5000] // Extended reading
+        readingPauses: [3000, 4500, 2500, 3500, 5000], // Extended reading
       },
       attentionSpan: {
         averagePageTime: 45000, // 45 seconds
         variability: 0.25, // ±25%
         quickExitProbability: 0.05, // Very low bounce
-        deepEngagementProbability: 0.6 // High engagement
+        deepEngagementProbability: 0.6, // High engagement
       },
       clickPatterns: {
         accuracy: 0.99, // Extremely accurate
         doubleClickProbability: 0.005, // Almost no mistakes
         rightClickProbability: 0.25, // High exploration
         hoverBeforeClick: true,
-        hoverDuration: 500 + Math.random() * 300
-      }
+        hoverDuration: 500 + Math.random() * 300,
+      },
     };
   }
 
   /**
    * Generate mouse movements based on style
    */
-  private generateMouseMovements(style: 'smooth' | 'natural' | 'efficient' | 'jerky' | 'precise'): MouseMovement[] {
+  private generateMouseMovements(
+    style: 'smooth' | 'natural' | 'efficient' | 'jerky' | 'precise'
+  ): MouseMovement[] {
     const movements: MouseMovement[] = [];
     const baseCount = style === 'efficient' ? 8 : style === 'jerky' ? 15 : 12;
     const count = baseCount + Math.floor(Math.random() * 6);
@@ -267,8 +277,10 @@ export class BehavioralSimulator {
     for (let i = 0; i < count; i++) {
       const targetX = Math.random() * 1920;
       const targetY = Math.random() * 1080;
-      const distance = Math.sqrt(Math.pow(targetX - currentX, 2) + Math.pow(targetY - currentY, 2));
-      
+      const distance = Math.sqrt(
+        Math.pow(targetX - currentX, 2) + Math.pow(targetY - currentY, 2)
+      );
+
       // Generate movement based on style
       let velocity: number;
       let acceleration: number;
@@ -278,37 +290,37 @@ export class BehavioralSimulator {
         case 'smooth':
           velocity = 200 + Math.random() * 100; // 200-300px/s
           acceleration = 0.1 + Math.random() * 0.1;
-          timeDelta = distance / velocity * 1000; // Convert to ms
+          timeDelta = (distance / velocity) * 1000; // Convert to ms
           break;
         case 'efficient':
           velocity = 400 + Math.random() * 200; // Fast movements
           acceleration = 0.2 + Math.random() * 0.1;
-          timeDelta = distance / velocity * 1000;
+          timeDelta = (distance / velocity) * 1000;
           break;
         case 'jerky':
           velocity = 150 + Math.random() * 300; // Variable speed
           acceleration = 0.3 + Math.random() * 0.3; // High variation
-          timeDelta = distance / velocity * 1000;
+          timeDelta = (distance / velocity) * 1000;
           break;
         case 'precise':
           velocity = 180 + Math.random() * 80; // Consistent speed
           acceleration = 0.05 + Math.random() * 0.05; // Low variation
-          timeDelta = distance / velocity * 1000;
+          timeDelta = (distance / velocity) * 1000;
           break;
         default: // natural
           velocity = 250 + Math.random() * 150;
           acceleration = 0.15 + Math.random() * 0.2;
-          timeDelta = distance / velocity * 1000;
+          timeDelta = (distance / velocity) * 1000;
       }
 
       timestamp += timeDelta;
-      
+
       movements.push({
         x: targetX,
         y: targetY,
         timestamp,
         velocity,
-        acceleration
+        acceleration,
       });
 
       currentX = targetX;
@@ -321,10 +333,12 @@ export class BehavioralSimulator {
   /**
    * Generate typing patterns based on style
    */
-  private generateTypingPatterns(style: 'steady' | 'variable' | 'fast' | 'rushed' | 'careful'): TypingPattern[] {
+  private generateTypingPatterns(
+    style: 'steady' | 'variable' | 'fast' | 'rushed' | 'careful'
+  ): TypingPattern[] {
     const patterns: TypingPattern[] = [];
     const sampleText = 'business search query example';
-    
+
     let timestamp = 0;
 
     for (const char of sampleText) {
@@ -358,7 +372,7 @@ export class BehavioralSimulator {
         keyDownTime: timestamp,
         keyUpTime: timestamp + dwellTime,
         dwellTime,
-        flightTime
+        flightTime,
       });
 
       timestamp += dwellTime + flightTime;
@@ -405,7 +419,10 @@ export class BehavioralSimulator {
         case 'methodical':
           distance = 150 + Math.random() * 200; // 150-350px
           duration = 1000 + Math.random() * 500; // 1-1.5s
-          pauses = [200, 300, 400, 150].slice(0, Math.floor(Math.random() * 4) + 1);
+          pauses = [200, 300, 400, 150].slice(
+            0,
+            Math.floor(Math.random() * 4) + 1
+          );
           easing = 'ease-in-out';
           break;
         default: // natural
@@ -420,7 +437,7 @@ export class BehavioralSimulator {
         distance,
         duration,
         easing,
-        pauses
+        pauses,
       });
     }
 
@@ -435,11 +452,12 @@ export class BehavioralSimulator {
     proxyHash: string
   ): BehaviorSession {
     const sessionId = `${platform}_${proxyHash}_${Date.now()}`;
-    
+
     // Select a random behavior profile
-    const profile = this.behaviorProfiles[
-      Math.floor(Math.random() * this.behaviorProfiles.length)
-    ];
+    const profile =
+      this.behaviorProfiles[
+        Math.floor(Math.random() * this.behaviorProfiles.length)
+      ];
 
     const session: BehaviorSession = {
       id: sessionId,
@@ -450,7 +468,7 @@ export class BehavioralSimulator {
       interactionCount: 0,
       currentState: 'idle',
       fatigue: 0,
-      sessionDuration: 0
+      sessionDuration: 0,
     };
 
     this.sessions.set(sessionId, session);
@@ -458,7 +476,7 @@ export class BehavioralSimulator {
     log.debug('BehavioralSimulator: Started new behavior session', {
       sessionId,
       platform,
-      profileId: profile.id
+      profileId: profile.id,
     });
 
     return session;
@@ -479,15 +497,23 @@ export class BehavioralSimulator {
 
     const profile = session.profile;
     const fatigueFactor = 1 + session.fatigue * 0.5; // Up to 50% slower when fatigued
-    
+
     // Apply fatigue to timing
-    const initialDelay = profile.pageInteractionTiming.initialDelay * fatigueFactor;
-    const readingPause = profile.pageInteractionTiming.readingPauses[
-      Math.floor(Math.random() * profile.pageInteractionTiming.readingPauses.length)
-    ] * fatigueFactor;
-    const betweenInteractions = profile.pageInteractionTiming.betweenInteractions[
-      Math.floor(Math.random() * profile.pageInteractionTiming.betweenInteractions.length)
-    ] * fatigueFactor;
+    const initialDelay =
+      profile.pageInteractionTiming.initialDelay * fatigueFactor;
+    const readingPause =
+      profile.pageInteractionTiming.readingPauses[
+        Math.floor(
+          Math.random() * profile.pageInteractionTiming.readingPauses.length
+        )
+      ] * fatigueFactor;
+    const betweenInteractions =
+      profile.pageInteractionTiming.betweenInteractions[
+        Math.floor(
+          Math.random() *
+            profile.pageInteractionTiming.betweenInteractions.length
+        )
+      ] * fatigueFactor;
 
     // Update session state
     session.lastActivity = new Date();
@@ -500,13 +526,13 @@ export class BehavioralSimulator {
       initialDelay: Math.round(initialDelay),
       readingPause: Math.round(readingPause),
       betweenInteractions: Math.round(betweenInteractions),
-      fatigue: session.fatigue.toFixed(4)
+      fatigue: session.fatigue.toFixed(4),
     });
 
     return {
       initialDelay: Math.round(initialDelay),
       readingPause: Math.round(readingPause),
-      betweenInteractions: Math.round(betweenInteractions)
+      betweenInteractions: Math.round(betweenInteractions),
     };
   }
 
@@ -524,22 +550,22 @@ export class BehavioralSimulator {
 
     const profile = session.profile;
     const movements = [...profile.mouseMovements];
-    
+
     // Generate movement to target with some human error
     const accuracy = profile.clickPatterns.accuracy;
     const errorX = (1 - accuracy) * 20 * (Math.random() - 0.5); // ±10px error at 50% accuracy
     const errorY = (1 - accuracy) * 20 * (Math.random() - 0.5);
-    
+
     const finalMovement: MouseMovement = {
       x: targetElement.x + errorX,
       y: targetElement.y + errorY,
       timestamp: movements[movements.length - 1]?.timestamp + 100 || 100,
       velocity: 200 + Math.random() * 100,
-      acceleration: 0.1 + Math.random() * 0.1
+      acceleration: 0.1 + Math.random() * 0.1,
     };
 
     movements.push(finalMovement);
-    
+
     session.currentState = 'clicking';
     session.lastActivity = new Date();
 
@@ -560,7 +586,7 @@ export class BehavioralSimulator {
 
     const profile = session.profile;
     const patterns: TypingPattern[] = [];
-    
+
     let timestamp = 0;
     const fatigueFactor = 1 + session.fatigue * 0.3;
 
@@ -568,18 +594,20 @@ export class BehavioralSimulator {
       // Get base timing from profile
       const basePattern = profile.typingPatterns[0] || {
         dwellTime: 80,
-        flightTime: 120
+        flightTime: 120,
       };
 
-      const dwellTime = basePattern.dwellTime * fatigueFactor * (0.8 + Math.random() * 0.4);
-      const flightTime = basePattern.flightTime * fatigueFactor * (0.8 + Math.random() * 0.4);
+      const dwellTime =
+        basePattern.dwellTime * fatigueFactor * (0.8 + Math.random() * 0.4);
+      const flightTime =
+        basePattern.flightTime * fatigueFactor * (0.8 + Math.random() * 0.4);
 
       patterns.push({
         char,
         keyDownTime: timestamp,
         keyUpTime: timestamp + dwellTime,
         dwellTime,
-        flightTime
+        flightTime,
       });
 
       timestamp += dwellTime + flightTime;
@@ -603,16 +631,15 @@ export class BehavioralSimulator {
 
     const profile = session.profile;
     const scrollBehaviors = profile.scrollBehaviors;
-    const selectedBehavior = scrollBehaviors[
-      Math.floor(Math.random() * scrollBehaviors.length)
-    ];
+    const selectedBehavior =
+      scrollBehaviors[Math.floor(Math.random() * scrollBehaviors.length)];
 
     // Apply fatigue - tired users scroll less precisely
     const fatigueFactor = 1 + session.fatigue * 0.2;
     const behavior: ScrollBehavior = {
       ...selectedBehavior,
       duration: selectedBehavior.duration * fatigueFactor,
-      pauses: selectedBehavior.pauses.map(p => p * fatigueFactor)
+      pauses: selectedBehavior.pauses.map(p => p * fatigueFactor),
     };
 
     session.currentState = 'scrolling';
@@ -633,16 +660,20 @@ export class BehavioralSimulator {
 
     const profile = session.profile;
     const sessionDuration = Date.now() - session.startTime.getTime();
-    
+
     // Higher chance of early exit if fatigued or if it's in the user's profile
     const fatigueExitChance = session.fatigue * 0.3; // Up to 30% from fatigue
     const profileExitChance = profile.attentionSpan.quickExitProbability;
-    const totalExitChance = Math.min(fatigueExitChance + profileExitChance, 0.8);
+    const totalExitChance = Math.min(
+      fatigueExitChance + profileExitChance,
+      0.8
+    );
 
     // Also consider if we've been on page too long relative to profile
-    const expectedPageTime = profile.attentionSpan.averagePageTime * 
+    const expectedPageTime =
+      profile.attentionSpan.averagePageTime *
       (1 + profile.attentionSpan.variability);
-    
+
     if (sessionDuration > expectedPageTime * 1.5) {
       return Math.random() < 0.4; // 40% chance if way over expected time
     }
@@ -667,16 +698,20 @@ export class BehavioralSimulator {
     }
 
     const duration = Date.now() - session.startTime.getTime();
-    
+
     // Calculate human-likeness score based on various factors
     const baseScore = 0.8; // Start with 80%
     const fatigueBonus = Math.min(session.fatigue * 100, 0.1); // Up to 10% for fatigue
     const interactionBonus = Math.min(session.interactionCount / 100, 0.05); // Up to 5% for interactions
     const durationPenalty = duration > this.maxSessionDuration ? -0.2 : 0; // -20% if too long
-    
-    const estimatedHumanLikeness = Math.max(0.1, Math.min(1.0, 
-      baseScore + fatigueBonus + interactionBonus + durationPenalty
-    ));
+
+    const estimatedHumanLikeness = Math.max(
+      0.1,
+      Math.min(
+        1.0,
+        baseScore + fatigueBonus + interactionBonus + durationPenalty
+      )
+    );
 
     return {
       duration,
@@ -684,7 +719,7 @@ export class BehavioralSimulator {
       fatigue: session.fatigue,
       currentState: session.currentState,
       profileId: session.profile.id,
-      estimatedHumanLikeness
+      estimatedHumanLikeness,
     };
   }
 
@@ -692,28 +727,34 @@ export class BehavioralSimulator {
    * Clean up expired sessions
    */
   private startSessionCleanup(): void {
-    setInterval(() => {
-      const now = Date.now();
-      let cleanedCount = 0;
+    setInterval(
+      () => {
+        const now = Date.now();
+        let cleanedCount = 0;
 
-      for (const [sessionId, session] of this.sessions.entries()) {
-        const sessionAge = now - session.startTime.getTime();
-        const inactiveTime = now - session.lastActivity.getTime();
-        
-        // Clean up sessions that are too old or inactive
-        if (sessionAge > this.maxSessionDuration || inactiveTime > 30 * 60 * 1000) {
-          this.sessions.delete(sessionId);
-          cleanedCount++;
+        for (const [sessionId, session] of this.sessions.entries()) {
+          const sessionAge = now - session.startTime.getTime();
+          const inactiveTime = now - session.lastActivity.getTime();
+
+          // Clean up sessions that are too old or inactive
+          if (
+            sessionAge > this.maxSessionDuration ||
+            inactiveTime > 30 * 60 * 1000
+          ) {
+            this.sessions.delete(sessionId);
+            cleanedCount++;
+          }
         }
-      }
 
-      if (cleanedCount > 0) {
-        log.debug('BehavioralSimulator: Cleaned up expired sessions', {
-          cleanedSessions: cleanedCount,
-          activeSessions: this.sessions.size
-        });
-      }
-    }, 10 * 60 * 1000); // Clean up every 10 minutes
+        if (cleanedCount > 0) {
+          log.debug('BehavioralSimulator: Cleaned up expired sessions', {
+            cleanedSessions: cleanedCount,
+            activeSessions: this.sessions.size,
+          });
+        }
+      },
+      10 * 60 * 1000
+    ); // Clean up every 10 minutes
   }
 
   /**
@@ -728,14 +769,14 @@ export class BehavioralSimulator {
   } {
     const sessions = Array.from(this.sessions.values());
     const totalSessions = sessions.length;
-    
+
     if (totalSessions === 0) {
       return {
         activeSessions: 0,
         profileDistribution: {},
         averageFatigue: 0,
         averageSessionDuration: 0,
-        totalInteractions: 0
+        totalInteractions: 0,
       };
     }
 
@@ -746,9 +787,9 @@ export class BehavioralSimulator {
     let totalInteractions = 0;
 
     sessions.forEach(session => {
-      profileDistribution[session.profile.id] = 
+      profileDistribution[session.profile.id] =
         (profileDistribution[session.profile.id] || 0) + 1;
-      
+
       totalFatigue += session.fatigue;
       totalDuration += Date.now() - session.startTime.getTime();
       totalInteractions += session.interactionCount;
@@ -759,7 +800,7 @@ export class BehavioralSimulator {
       profileDistribution,
       averageFatigue: totalFatigue / totalSessions,
       averageSessionDuration: totalDuration / totalSessions,
-      totalInteractions
+      totalInteractions,
     };
   }
 

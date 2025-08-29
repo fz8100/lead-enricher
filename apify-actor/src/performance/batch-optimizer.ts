@@ -10,7 +10,6 @@ import {
   BatchStrategy,
   BatchingMetrics,
   CachePriority,
-  PerformanceEvent
 } from './types';
 
 interface BatchGroup<T> {
@@ -40,8 +39,8 @@ interface ProcessingContext {
 interface OptimizationRule<T> {
   name: string;
   priority: number;
-  condition: (items: T[], context: ProcessingContext) => boolean;
-  grouper: (items: T[], context: ProcessingContext) => BatchGroup<T>[];
+  condition: (items: T[], _context: ProcessingContext) => boolean;
+  grouper: (items: T[], _context: ProcessingContext) => BatchGroup<T>[];
   estimator: (group: BatchGroup<T>) => number;
 }
 
@@ -82,27 +81,27 @@ export class BatchOptimizer<T> extends EventEmitter {
       critical: 4,
       high: 3,
       medium: 2,
-      low: 1
+      low: 1,
     },
     optimization: {
       interval: 10000, // 10 seconds
       adaptiveSizing: true,
-      learningEnabled: true
-    }
+      learningEnabled: true,
+    },
   };
 
   constructor(config: Partial<typeof BatchOptimizer.prototype.config> = {}) {
     super();
-    
+
     Object.assign(this.config, config);
-    
+
     this.processingContext = {
       totalItems: 0,
       processedItems: 0,
       failedItems: 0,
       averageProcessingTime: 5000, // Start with 5 second estimate
       currentBatches: new Map(),
-      pendingGroups: new Map()
+      pendingGroups: new Map(),
     };
 
     this.batchingMetrics = {
@@ -116,8 +115,8 @@ export class BatchOptimizer<T> extends EventEmitter {
         critical: 0,
         high: 0,
         medium: 0,
-        low: 0
-      }
+        low: 0,
+      },
     };
 
     this.initializeOptimizationRules();
@@ -126,45 +125,52 @@ export class BatchOptimizer<T> extends EventEmitter {
     logger.info('BatchOptimizer: Initialized', {
       maxBatchSize: this.config.maxBatchSize,
       minBatchSize: this.config.minBatchSize,
-      adaptiveSizing: this.config.optimization.adaptiveSizing
+      adaptiveSizing: this.config.optimization.adaptiveSizing,
     });
   }
 
   /**
    * Add items for batch processing
    */
-  async addItems(items: T[], extractors: {
-    location?: (item: T) => LocationGrouping;
-    category?: (item: T) => CategoryGrouping;
-    priority?: (item: T) => CachePriority;
-    estimatedTime?: (item: T) => number;
-  } = {}): Promise<string[]> {
+  async addItems(
+    items: T[],
+    extractors: {
+      location?: (item: T) => LocationGrouping;
+      category?: (item: T) => CategoryGrouping;
+      priority?: (item: T) => CachePriority;
+      estimatedTime?: (item: T) => number;
+    } = {}
+  ): Promise<string[]> {
     this.processingContext.totalItems += items.length;
-    
+
     // Extract metadata for each item
     const enrichedItems = items.map(item => ({
       data: item,
       metadata: {
         location: extractors.location ? extractors.location(item) : undefined,
         category: extractors.category ? extractors.category(item) : undefined,
-        priority: extractors.priority ? extractors.priority(item) : 'medium' as CachePriority,
-        estimatedTime: extractors.estimatedTime ? extractors.estimatedTime(item) : 2000
-      }
+        priority: extractors.priority
+          ? extractors.priority(item)
+          : ('medium' as CachePriority),
+        estimatedTime: extractors.estimatedTime
+          ? extractors.estimatedTime(item)
+          : 2000,
+      },
     }));
 
     // Apply optimization rules to create batch groups
     const batchGroups = await this.optimizeGrouping(enrichedItems);
-    
+
     const batchIds: string[] = [];
     for (const group of batchGroups) {
       this.processingContext.pendingGroups.set(group.id, group);
       batchIds.push(group.id);
     }
 
-    this.emit('items_added', { 
-      itemCount: items.length, 
+    this.emit('items_added', {
+      itemCount: items.length,
       batchGroups: batchGroups.length,
-      batchIds 
+      batchIds,
     });
 
     return batchIds;
@@ -182,15 +188,15 @@ export class BatchOptimizer<T> extends EventEmitter {
 
     // Convert group to processing batch
     const batch = await this.createProcessingBatch(bestGroup);
-    
+
     // Remove from pending and add to current
     this.processingContext.pendingGroups.delete(bestGroup.id);
     this.processingContext.currentBatches.set(batch.id, batch);
 
-    this.emit('batch_ready', { 
-      batchId: batch.id, 
-      itemCount: batch.items.length, 
-      strategy: batch.strategy 
+    this.emit('batch_ready', {
+      batchId: batch.id,
+      itemCount: batch.items.length,
+      strategy: batch.strategy,
     });
 
     return batch;
@@ -200,12 +206,14 @@ export class BatchOptimizer<T> extends EventEmitter {
    * Mark batch as completed
    */
   async completeBatch(
-    batchId: string, 
+    batchId: string,
     results: { success: boolean; processingTime: number; itemResults?: any[] }
   ): Promise<void> {
     const batch = this.processingContext.currentBatches.get(batchId);
     if (!batch) {
-      logger.warn('BatchOptimizer: Attempted to complete unknown batch', { batchId });
+      logger.warn('BatchOptimizer: Attempted to complete unknown batch', {
+        batchId,
+      });
       return;
     }
 
@@ -218,8 +226,10 @@ export class BatchOptimizer<T> extends EventEmitter {
     // Update average processing time
     const currentAvg = this.processingContext.averageProcessingTime;
     const totalProcessed = this.batchingMetrics.totalBatches + 1;
-    this.processingContext.averageProcessingTime = 
-      (currentAvg * this.batchingMetrics.totalBatches + results.processingTime) / totalProcessed;
+    this.processingContext.averageProcessingTime =
+      (currentAvg * this.batchingMetrics.totalBatches +
+        results.processingTime) /
+      totalProcessed;
 
     // Update metrics
     this.updateBatchingMetrics(batch, results);
@@ -232,11 +242,11 @@ export class BatchOptimizer<T> extends EventEmitter {
       await this.learnFromBatch(batch, results);
     }
 
-    this.emit('batch_completed', { 
-      batchId, 
-      success: results.success, 
+    this.emit('batch_completed', {
+      batchId,
+      success: results.success,
       processingTime: results.processingTime,
-      itemCount: batch.items.length
+      itemCount: batch.items.length,
     });
   }
 
@@ -258,9 +268,12 @@ export class BatchOptimizer<T> extends EventEmitter {
       groupingEfficiency: number;
     };
   } {
-    const successRate = this.processingContext.totalItems > 0 ? 
-      (this.processingContext.processedItems - this.processingContext.failedItems) / 
-      this.processingContext.processedItems : 1;
+    const successRate =
+      this.processingContext.totalItems > 0
+        ? (this.processingContext.processedItems -
+            this.processingContext.failedItems) /
+          this.processingContext.processedItems
+        : 1;
 
     return {
       ...this.batchingMetrics,
@@ -270,13 +283,13 @@ export class BatchOptimizer<T> extends EventEmitter {
         failedItems: this.processingContext.failedItems,
         pendingGroups: this.processingContext.pendingGroups.size,
         currentBatches: this.processingContext.currentBatches.size,
-        successRate
+        successRate,
       },
       optimization: {
         rulesActive: this.optimizationRules.length,
         averageGroupSize: this.calculateAverageGroupSize(),
-        groupingEfficiency: this.calculateGroupingEfficiency()
-      }
+        groupingEfficiency: this.calculateGroupingEfficiency(),
+      },
     };
   }
 
@@ -293,55 +306,65 @@ export class BatchOptimizer<T> extends EventEmitter {
       batchSize: {
         current: this.config.maxBatchSize,
         recommended: this.config.maxBatchSize,
-        reason: 'Current size is optimal'
+        reason: 'Current size is optimal',
       },
       strategy: {
         current: 'mixed_optimization',
         recommended: 'mixed_optimization' as BatchStrategy,
-        reason: 'Current strategy is performing well'
+        reason: 'Current strategy is performing well',
       },
       performance: {
         issues: [] as string[],
-        suggestions: [] as string[]
-      }
+        suggestions: [] as string[],
+      },
     };
 
     // Analyze batch size optimization
-    if (metrics.averageProcessingTime > 10000) { // > 10 seconds
+    if (metrics.averageProcessingTime > 10000) {
+      // > 10 seconds
       recommendations.batchSize.recommended = Math.max(
-        this.config.minBatchSize, 
+        this.config.minBatchSize,
         Math.floor(this.config.maxBatchSize * 0.7)
       );
-      recommendations.batchSize.reason = 'Reduce batch size to improve processing time';
-    } else if (metrics.averageProcessingTime < 3000) { // < 3 seconds
+      recommendations.batchSize.reason =
+        'Reduce batch size to improve processing time';
+    } else if (metrics.averageProcessingTime < 3000) {
+      // < 3 seconds
       recommendations.batchSize.recommended = Math.min(
-        100, 
+        100,
         Math.floor(this.config.maxBatchSize * 1.3)
       );
-      recommendations.batchSize.reason = 'Increase batch size to improve efficiency';
+      recommendations.batchSize.reason =
+        'Increase batch size to improve efficiency';
     }
 
     // Analyze strategy optimization
     const locationEfficiency = this.calculateLocationGroupingEfficiency();
     const categoryEfficiency = this.calculateCategoryGroupingEfficiency();
-    
+
     if (locationEfficiency > 0.8) {
       recommendations.strategy.recommended = 'location_based';
-      recommendations.strategy.reason = 'Location-based grouping shows high efficiency';
+      recommendations.strategy.reason =
+        'Location-based grouping shows high efficiency';
     } else if (categoryEfficiency > 0.8) {
       recommendations.strategy.recommended = 'category_based';
-      recommendations.strategy.reason = 'Category-based grouping shows high efficiency';
+      recommendations.strategy.reason =
+        'Category-based grouping shows high efficiency';
     }
 
     // Identify performance issues
     if (metrics.context.successRate < 0.8) {
       recommendations.performance.issues.push('Low batch success rate');
-      recommendations.performance.suggestions.push('Review error handling and retry logic');
+      recommendations.performance.suggestions.push(
+        'Review error handling and retry logic'
+      );
     }
 
     if (metrics.optimization.groupingEfficiency < 0.6) {
       recommendations.performance.issues.push('Poor grouping efficiency');
-      recommendations.performance.suggestions.push('Adjust grouping criteria and thresholds');
+      recommendations.performance.suggestions.push(
+        'Adjust grouping criteria and thresholds'
+      );
     }
 
     return recommendations;
@@ -350,17 +373,24 @@ export class BatchOptimizer<T> extends EventEmitter {
   /**
    * Apply optimization recommendations
    */
-  async applyOptimizations(optimizations: {
-    batchSize?: number;
-    strategy?: BatchStrategy;
-    autoAdjust?: boolean;
-  } = {}): Promise<void> {
+  async applyOptimizations(
+    optimizations: {
+      batchSize?: number;
+      strategy?: BatchStrategy;
+      autoAdjust?: boolean;
+    } = {}
+  ): Promise<void> {
     let changes = 0;
 
-    if (optimizations.batchSize && optimizations.batchSize !== this.config.maxBatchSize) {
+    if (
+      optimizations.batchSize &&
+      optimizations.batchSize !== this.config.maxBatchSize
+    ) {
       this.config.maxBatchSize = optimizations.batchSize;
       changes++;
-      logger.info('BatchOptimizer: Adjusted batch size', { newSize: optimizations.batchSize });
+      logger.info('BatchOptimizer: Adjusted batch size', {
+        newSize: optimizations.batchSize,
+      });
     }
 
     if (optimizations.autoAdjust !== undefined) {
@@ -369,9 +399,9 @@ export class BatchOptimizer<T> extends EventEmitter {
     }
 
     if (changes > 0) {
-      this.emit('optimization_applied', { 
-        changes, 
-        timestamp: Date.now() 
+      this.emit('optimization_applied', {
+        changes,
+        timestamp: Date.now(),
       });
     }
   }
@@ -382,9 +412,11 @@ export class BatchOptimizer<T> extends EventEmitter {
   clearPending(): void {
     const pendingCount = this.processingContext.pendingGroups.size;
     this.processingContext.pendingGroups.clear();
-    
+
     this.emit('pending_cleared', { clearedGroups: pendingCount });
-    logger.info('BatchOptimizer: Cleared pending groups', { count: pendingCount });
+    logger.info('BatchOptimizer: Cleared pending groups', {
+      count: pendingCount,
+    });
   }
 
   /**
@@ -392,7 +424,7 @@ export class BatchOptimizer<T> extends EventEmitter {
    */
   destroy(): void {
     if (this.destroyed) return;
-    
+
     this.destroyed = true;
 
     if (this.processingInterval) {
@@ -420,54 +452,62 @@ export class BatchOptimizer<T> extends EventEmitter {
     this.optimizationRules.push({
       name: 'location_grouping',
       priority: 1,
-      condition: (items, context) => {
-        return items.length >= this.config.minBatchSize && 
-               this.hasLocationData(items);
+      condition: (items, _context) => {
+        return (
+          items.length >= this.config.minBatchSize &&
+          this.hasLocationData(items)
+        );
       },
-      grouper: (items, context) => this.groupByLocation(items),
-      estimator: (group) => this.estimateLocationProcessingTime(group)
+      grouper: (items, _context) => this.groupByLocation(items),
+      estimator: group => this.estimateLocationProcessingTime(group),
     });
 
     // Category-based grouping rule
     this.optimizationRules.push({
       name: 'category_grouping',
       priority: 2,
-      condition: (items, context) => {
-        return items.length >= this.config.minBatchSize && 
-               this.hasCategoryData(items);
+      condition: (items, _context) => {
+        return (
+          items.length >= this.config.minBatchSize &&
+          this.hasCategoryData(items)
+        );
       },
-      grouper: (items, context) => this.groupByCategory(items),
-      estimator: (group) => this.estimateCategoryProcessingTime(group)
+      grouper: (items, _context) => this.groupByCategory(items),
+      estimator: group => this.estimateCategoryProcessingTime(group),
     });
 
     // Priority-based grouping rule
     this.optimizationRules.push({
       name: 'priority_grouping',
       priority: 3,
-      condition: (items, context) => {
+      condition: (items, _context) => {
         return items.length >= this.config.minBatchSize;
       },
-      grouper: (items, context) => this.groupByPriority(items),
-      estimator: (group) => this.estimatePriorityProcessingTime(group)
+      grouper: (items, _context) => this.groupByPriority(items),
+      estimator: group => this.estimatePriorityProcessingTime(group),
     });
 
     // Mixed optimization rule (fallback)
     this.optimizationRules.push({
       name: 'mixed_optimization',
       priority: 4,
-      condition: (items, context) => {
+      condition: (items, _context) => {
         return items.length > 0;
       },
-      grouper: (items, context) => this.groupByMixedStrategy(items),
-      estimator: (group) => this.estimateMixedProcessingTime(group)
+      grouper: (items, _context) => this.groupByMixedStrategy(items),
+      estimator: group => this.estimateMixedProcessingTime(group),
     });
   }
 
-  private async optimizeGrouping(items: Array<{ data: T; metadata: any }>): Promise<BatchGroup<T>[]> {
+  private async optimizeGrouping(
+    items: Array<{ data: T; metadata: any }>
+  ): Promise<BatchGroup<T>[]> {
     const allGroups: BatchGroup<T>[] = [];
 
     // Apply optimization rules in priority order
-    const sortedRules = [...this.optimizationRules].sort((a, b) => a.priority - b.priority);
+    const sortedRules = [...this.optimizationRules].sort(
+      (a, b) => a.priority - b.priority
+    );
     let remainingItems = [...items];
 
     for (const rule of sortedRules) {
@@ -476,29 +516,36 @@ export class BatchOptimizer<T> extends EventEmitter {
       const dataItems = remainingItems.map(item => item.data);
       if (rule.condition(dataItems, this.processingContext)) {
         const groups = rule.grouper(dataItems, this.processingContext);
-        
+
         // Remove grouped items from remaining
         const groupedData = new Set(groups.flatMap(g => g.items));
-        remainingItems = remainingItems.filter(item => !groupedData.has(item.data));
-        
+        remainingItems = remainingItems.filter(
+          item => !groupedData.has(item.data)
+        );
+
         allGroups.push(...groups);
-        
+
         // Update metrics
         groups.forEach(group => {
           if (group.metadata.location) {
-            this.batchingMetrics.locationGroups[this.getLocationKey(group.metadata.location)] = 
-              (this.batchingMetrics.locationGroups[this.getLocationKey(group.metadata.location)] || 0) + 1;
+            this.batchingMetrics.locationGroups[
+              this.getLocationKey(group.metadata.location)
+            ] =
+              (this.batchingMetrics.locationGroups[
+                this.getLocationKey(group.metadata.location)
+              ] || 0) + 1;
           }
           if (group.metadata.category) {
-            this.batchingMetrics.categoryGroups[group.metadata.category] = 
-              (this.batchingMetrics.categoryGroups[group.metadata.category] || 0) + 1;
+            this.batchingMetrics.categoryGroups[group.metadata.category] =
+              (this.batchingMetrics.categoryGroups[group.metadata.category] ||
+                0) + 1;
           }
         });
 
-        this.emit('rule_applied', { 
-          ruleName: rule.name, 
+        this.emit('rule_applied', {
+          ruleName: rule.name,
           groupsCreated: groups.length,
-          itemsGrouped: groupedData.size 
+          itemsGrouped: groupedData.size,
         });
       }
     }
@@ -512,17 +559,17 @@ export class BatchOptimizer<T> extends EventEmitter {
     }
 
     const groups = Array.from(this.processingContext.pendingGroups.values());
-    
+
     // Score groups based on multiple criteria
     const scoredGroups = groups.map(group => ({
       group,
-      score: this.calculateGroupScore(group)
+      score: this.calculateGroupScore(group),
     }));
 
     // Sort by score (higher is better)
     scoredGroups.sort((a, b) => b.score - a.score);
-    
-    return scoredGroups[0].group;
+
+    return scoredGroups[0]?.group || null;
   }
 
   private calculateGroupScore(group: BatchGroup<T>): number {
@@ -534,7 +581,8 @@ export class BatchOptimizer<T> extends EventEmitter {
     }
 
     // Size efficiency (prefer optimal batch sizes)
-    const sizeScore = Math.min(group.items.length / this.config.maxBatchSize, 1) * 20;
+    const sizeScore =
+      Math.min(group.items.length / this.config.maxBatchSize, 1) * 20;
     score += sizeScore;
 
     // Age factor (older groups get higher priority)
@@ -548,7 +596,9 @@ export class BatchOptimizer<T> extends EventEmitter {
     return score;
   }
 
-  private async createProcessingBatch(group: BatchGroup<T>): Promise<ProcessingBatch<T>> {
+  private async createProcessingBatch(
+    group: BatchGroup<T>
+  ): Promise<ProcessingBatch<T>> {
     return {
       id: `batch-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
       items: group.items,
@@ -557,56 +607,75 @@ export class BatchOptimizer<T> extends EventEmitter {
       createdAt: Date.now(),
       estimatedProcessingTime: group.metadata.estimatedTime,
       metadata: {
-        location: group.metadata.location ? this.getLocationKey(group.metadata.location) : undefined,
+        location: group.metadata.location
+          ? this.getLocationKey(group.metadata.location)
+          : undefined,
         category: group.metadata.category,
-        retryCount: 0
-      }
+        retryCount: 0,
+      },
     };
   }
 
   private updateBatchingMetrics(batch: ProcessingBatch<T>, results: any): void {
     this.batchingMetrics.totalBatches++;
-    
+
     // Update average batch size
     const currentAvg = this.batchingMetrics.averageBatchSize;
-    this.batchingMetrics.averageBatchSize = 
-      (currentAvg * (this.batchingMetrics.totalBatches - 1) + batch.items.length) / 
+    this.batchingMetrics.averageBatchSize =
+      (currentAvg * (this.batchingMetrics.totalBatches - 1) +
+        batch.items.length) /
       this.batchingMetrics.totalBatches;
 
     // Update average processing time
     const timeAvg = this.batchingMetrics.averageProcessingTime;
-    this.batchingMetrics.averageProcessingTime = 
-      (timeAvg * (this.batchingMetrics.totalBatches - 1) + results.processingTime) / 
+    this.batchingMetrics.averageProcessingTime =
+      (timeAvg * (this.batchingMetrics.totalBatches - 1) +
+        results.processingTime) /
       this.batchingMetrics.totalBatches;
 
     // Update success rate
-    const currentSuccessCount = this.batchingMetrics.successRate * (this.batchingMetrics.totalBatches - 1);
+    const currentSuccessCount =
+      this.batchingMetrics.successRate *
+      (this.batchingMetrics.totalBatches - 1);
     const newSuccessCount = currentSuccessCount + (results.success ? 1 : 0);
-    this.batchingMetrics.successRate = newSuccessCount / this.batchingMetrics.totalBatches;
+    this.batchingMetrics.successRate =
+      newSuccessCount / this.batchingMetrics.totalBatches;
 
     // Update priority distribution
     this.batchingMetrics.priorityDistribution[batch.priority]++;
   }
 
-  private async learnFromBatch(batch: ProcessingBatch<T>, results: any): Promise<void> {
+  private async learnFromBatch(
+    batch: ProcessingBatch<T>,
+    results: any
+  ): Promise<void> {
     // Adjust batch size based on performance
     if (this.config.optimization.adaptiveSizing) {
-      if (results.processingTime > batch.estimatedProcessingTime * 1.5 && batch.items.length > this.config.minBatchSize) {
+      if (
+        results.processingTime > batch.estimatedProcessingTime * 1.5 &&
+        batch.items.length > this.config.minBatchSize
+      ) {
         // Processing took much longer than expected, consider smaller batches
         this.config.maxBatchSize = Math.max(
           this.config.minBatchSize,
           Math.floor(this.config.maxBatchSize * 0.9)
         );
-      } else if (results.processingTime < batch.estimatedProcessingTime * 0.7 && batch.items.length < 100) {
+      } else if (
+        results.processingTime < batch.estimatedProcessingTime * 0.7 &&
+        batch.items.length < 100
+      ) {
         // Processing was much faster than expected, consider larger batches
-        this.config.maxBatchSize = Math.min(100, Math.floor(this.config.maxBatchSize * 1.1));
+        this.config.maxBatchSize = Math.min(
+          100,
+          Math.floor(this.config.maxBatchSize * 1.1)
+        );
       }
     }
 
-    this.emit('learning_applied', { 
-      batchId: batch.id, 
-      adjustment: 'batch_size', 
-      newMaxSize: this.config.maxBatchSize 
+    this.emit('learning_applied', {
+      batchId: batch.id,
+      adjustment: 'batch_size',
+      newMaxSize: this.config.maxBatchSize,
     });
   }
 
@@ -636,14 +705,22 @@ export class BatchOptimizer<T> extends EventEmitter {
 
   private adjustBatchSizeBasedOnPerformance(): void {
     const metrics = this.getMetrics();
-    
-    if (metrics.averageProcessingTime > 15000) { // > 15 seconds
+
+    if (metrics.averageProcessingTime > 15000) {
+      // > 15 seconds
       this.config.maxBatchSize = Math.max(
         this.config.minBatchSize,
         Math.floor(this.config.maxBatchSize * 0.8)
       );
-    } else if (metrics.averageProcessingTime < 5000 && metrics.context.successRate > 0.9) { // < 5 seconds and high success
-      this.config.maxBatchSize = Math.min(100, Math.floor(this.config.maxBatchSize * 1.2));
+    } else if (
+      metrics.averageProcessingTime < 5000 &&
+      metrics.context.successRate > 0.9
+    ) {
+      // < 5 seconds and high success
+      this.config.maxBatchSize = Math.min(
+        100,
+        Math.floor(this.config.maxBatchSize * 1.2)
+      );
     }
   }
 
@@ -680,11 +757,13 @@ export class BatchOptimizer<T> extends EventEmitter {
           items: locationItems.slice(0, this.config.maxBatchSize),
           metadata: {
             location,
-            estimatedTime: this.estimateLocationProcessingTime({ items: locationItems } as any),
-            confidence: 0.8
+            estimatedTime: this.estimateLocationProcessingTime({
+              items: locationItems,
+            } as any),
+            confidence: 0.8,
           },
           createdAt: Date.now(),
-          readyForProcessing: false
+          readyForProcessing: false,
         });
       }
     }
@@ -714,11 +793,13 @@ export class BatchOptimizer<T> extends EventEmitter {
           items: categoryItems.slice(0, this.config.maxBatchSize),
           metadata: {
             category,
-            estimatedTime: this.estimateCategoryProcessingTime({ items: categoryItems } as any),
-            confidence: 0.7
+            estimatedTime: this.estimateCategoryProcessingTime({
+              items: categoryItems,
+            } as any),
+            confidence: 0.7,
           },
           createdAt: Date.now(),
-          readyForProcessing: false
+          readyForProcessing: false,
         });
       }
     }
@@ -748,11 +829,13 @@ export class BatchOptimizer<T> extends EventEmitter {
           items: priorityItems.slice(0, this.config.maxBatchSize),
           metadata: {
             priority,
-            estimatedTime: this.estimatePriorityProcessingTime({ metadata: { priority } } as any),
-            confidence: 0.6
+            estimatedTime: this.estimatePriorityProcessingTime({
+              metadata: { priority },
+            } as any),
+            confidence: 0.6,
           },
           createdAt: Date.now(),
-          readyForProcessing: false
+          readyForProcessing: false,
         });
       }
     }
@@ -763,20 +846,22 @@ export class BatchOptimizer<T> extends EventEmitter {
   private groupByMixedStrategy(items: T[]): BatchGroup<T>[] {
     // Fallback strategy - create simple batches
     const groups: BatchGroup<T>[] = [];
-    
+
     for (let i = 0; i < items.length; i += this.config.maxBatchSize) {
       const batchItems = items.slice(i, i + this.config.maxBatchSize);
-      
+
       groups.push({
         id: `mixed-${Date.now()}-${i}-${Math.random().toString(36).substr(2, 9)}`,
         strategy: 'mixed_optimization',
         items: batchItems,
         metadata: {
-          estimatedTime: this.estimateMixedProcessingTime({ items: batchItems } as any),
-          confidence: 0.5
+          estimatedTime: this.estimateMixedProcessingTime({
+            items: batchItems,
+          } as any),
+          confidence: 0.5,
         },
         createdAt: Date.now(),
-        readyForProcessing: false
+        readyForProcessing: false,
       });
     }
 
@@ -794,8 +879,12 @@ export class BatchOptimizer<T> extends EventEmitter {
 
   private estimatePriorityProcessingTime(group: BatchGroup<T>): number {
     const baseTime = 2000;
-    const priorityMultiplier = group.metadata.priority === 'high' ? 0.8 : 
-                              group.metadata.priority === 'critical' ? 0.6 : 1.0;
+    const priorityMultiplier =
+      group.metadata.priority === 'high'
+        ? 0.8
+        : group.metadata.priority === 'critical'
+          ? 0.6
+          : 1.0;
     return group.items.length * baseTime * priorityMultiplier;
   }
 
@@ -806,10 +895,11 @@ export class BatchOptimizer<T> extends EventEmitter {
   // Efficiency calculation methods
   private calculateAverageGroupSize(): number {
     if (this.processingContext.pendingGroups.size === 0) return 0;
-    
-    const totalItems = Array.from(this.processingContext.pendingGroups.values())
-      .reduce((sum, group) => sum + group.items.length, 0);
-    
+
+    const totalItems = Array.from(
+      this.processingContext.pendingGroups.values()
+    ).reduce((sum, group) => sum + group.items.length, 0);
+
     return totalItems / this.processingContext.pendingGroups.size;
   }
 
@@ -817,36 +907,42 @@ export class BatchOptimizer<T> extends EventEmitter {
     // Simplified efficiency calculation
     const optimalBatchSize = Math.floor(this.config.maxBatchSize * 0.8);
     const averageSize = this.calculateAverageGroupSize();
-    
+
     if (averageSize === 0) return 0;
-    
+
     return Math.min(1, averageSize / optimalBatchSize);
   }
 
   private calculateLocationGroupingEfficiency(): number {
-    const locationGroups = Object.keys(this.batchingMetrics.locationGroups).length;
+    const locationGroups = Object.keys(
+      this.batchingMetrics.locationGroups
+    ).length;
     const totalGroups = this.batchingMetrics.totalBatches;
-    
+
     if (totalGroups === 0) return 0;
-    
+
     // Higher ratio of location groups indicates better location-based efficiency
     return Math.min(1, (locationGroups / totalGroups) * 2);
   }
 
   private calculateCategoryGroupingEfficiency(): number {
-    const categoryGroups = Object.keys(this.batchingMetrics.categoryGroups).length;
+    const categoryGroups = Object.keys(
+      this.batchingMetrics.categoryGroups
+    ).length;
     const totalGroups = this.batchingMetrics.totalBatches;
-    
+
     if (totalGroups === 0) return 0;
-    
+
     // Higher ratio of category groups indicates better category-based efficiency
     return Math.min(1, (categoryGroups / totalGroups) * 2);
   }
 
   private getLocationKey(location: any): string {
     if (typeof location === 'string') return location;
-    if (location?.city && location?.state) return `${location.city}, ${location.state}`;
-    if (location?.coordinates) return `${location.coordinates.lat},${location.coordinates.lng}`;
+    if (location?.city && location?.state)
+      return `${location.city}, ${location.state}`;
+    if (location?.coordinates)
+      return `${location.coordinates.lat},${location.coordinates.lng}`;
     return 'unknown';
   }
 }

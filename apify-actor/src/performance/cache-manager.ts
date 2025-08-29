@@ -15,13 +15,13 @@ import {
   CacheMetrics,
   CachePriority,
   PerformanceEvent,
-  InvalidationEvent
+  InvalidationEvent,
 } from './types';
 
 export class IntelligentCacheManager {
   private config: CacheConfiguration;
   private l1Cache: NodeCache; // Memory cache - fastest
-  private l2Cache: LRUCache<string, CacheItem>; // LRU cache - larger capacity
+  private l2Cache: LRUCache<string, CacheItem> = new LRUCache({ max: 1000 }); // LRU cache - larger capacity
   private metrics: CacheMetrics;
   private eventCallbacks: Array<(event: PerformanceEvent) => void> = [];
   private cleanupInterval?: NodeJS.Timeout;
@@ -31,7 +31,7 @@ export class IntelligentCacheManager {
   constructor(config: Partial<CacheConfiguration> = {}) {
     this.config = this.buildConfiguration(config);
     this.metrics = this.initializeMetrics();
-    
+
     this.initializeL1Cache();
     this.initializeL2Cache();
     this.startPeriodicTasks();
@@ -40,7 +40,7 @@ export class IntelligentCacheManager {
       l1MaxSize: this.config.levels.l1.maxSize,
       l2MaxSize: this.config.levels.l2.max,
       compressionEnabled: this.config.compression.enabled,
-      analyticsEnabled: this.config.analytics.enabled
+      analyticsEnabled: this.config.analytics.enabled,
     });
   }
 
@@ -57,7 +57,7 @@ export class IntelligentCacheManager {
       if (l1Item) {
         this.updateItemMetadata(l1Item);
         this.updateMetrics('hit', 'l1', performance.now() - startTime);
-        
+
         this.emitEvent({
           id: this.generateEventId(),
           type: 'metric',
@@ -65,7 +65,7 @@ export class IntelligentCacheManager {
           source: 'cache-manager',
           message: 'L1 cache hit',
           data: { key: keyString, level: 'l1' },
-          timestamp: Date.now()
+          timestamp: Date.now(),
         });
 
         return this.decompressData(l1Item.data, l1Item.metadata.compressed);
@@ -76,7 +76,7 @@ export class IntelligentCacheManager {
       if (l2Item) {
         this.updateItemMetadata(l2Item);
         this.updateMetrics('hit', 'l2', performance.now() - startTime);
-        
+
         // Promote to L1 cache if high priority or frequently accessed
         if (this.shouldPromoteToL1(l2Item)) {
           await this.promoteToL1(keyString, l2Item);
@@ -89,7 +89,7 @@ export class IntelligentCacheManager {
           source: 'cache-manager',
           message: 'L2 cache hit, promoted to L1',
           data: { key: keyString, level: 'l2' },
-          timestamp: Date.now()
+          timestamp: Date.now(),
         });
 
         return this.decompressData(l2Item.data, l2Item.metadata.compressed);
@@ -97,7 +97,7 @@ export class IntelligentCacheManager {
 
       // Cache miss
       this.updateMetrics('miss', null, performance.now() - startTime);
-      
+
       this.emitEvent({
         id: this.generateEventId(),
         type: 'metric',
@@ -105,15 +105,14 @@ export class IntelligentCacheManager {
         source: 'cache-manager',
         message: 'Cache miss',
         data: { key: keyString },
-        timestamp: Date.now()
+        timestamp: Date.now(),
       });
 
       return null;
-
     } catch (error) {
       logger.error('IntelligentCacheManager: Get operation failed', {
         key: keyString,
-        error: error instanceof Error ? error.message : String(error)
+        error: error instanceof Error ? error.message : String(error),
       });
       return null;
     }
@@ -123,8 +122,8 @@ export class IntelligentCacheManager {
    * Set item in cache with intelligent placement and compression
    */
   async set<T>(
-    key: CacheKey, 
-    data: T, 
+    key: CacheKey,
+    data: T,
     options: {
       ttl?: number;
       priority?: CachePriority;
@@ -139,14 +138,16 @@ export class IntelligentCacheManager {
       const strategy = this.getStrategy(key.type);
       const ttl = options.ttl || strategy.ttl;
       const priority = options.priority || strategy.priority;
-      const shouldCompress = options.compress ?? 
+      const shouldCompress =
+        options.compress ??
         (strategy.compression && this.config.compression.enabled);
 
-      const compressedData = shouldCompress ? 
-        this.compressData(data) : data;
+      const compressedData: T | Buffer = shouldCompress
+        ? this.compressData(data)
+        : data;
 
       const cacheItem: CacheItem<T> = {
-        data: compressedData,
+        data: compressedData as T,
         metadata: {
           key: keyString,
           createdAt: Date.now(),
@@ -157,23 +158,27 @@ export class IntelligentCacheManager {
           tags: options.tags || [],
           ttl,
           compressed: shouldCompress,
-          level: 'l1'
-        }
+          level: 'l1',
+        },
       };
 
       // Intelligent placement based on priority and size
       const placementDecision = this.decidePlacement(cacheItem);
-      
+
       if (placementDecision.l1) {
         this.l1Cache.set(keyString, cacheItem, ttl);
       }
-      
+
       if (placementDecision.l2) {
         cacheItem.metadata.level = 'l2';
         this.l2Cache.set(keyString, cacheItem);
       }
 
-      this.updateMetrics('set', placementDecision.l1 ? 'l1' : 'l2', performance.now() - startTime);
+      this.updateMetrics(
+        'set',
+        placementDecision.l1 ? 'l1' : 'l2',
+        performance.now() - startTime
+      );
 
       this.emitEvent({
         id: this.generateEventId(),
@@ -186,15 +191,14 @@ export class IntelligentCacheManager {
           level: placementDecision.l1 ? 'l1' : 'l2',
           size: cacheItem.metadata.size,
           priority,
-          compressed: shouldCompress
+          compressed: shouldCompress,
         },
-        timestamp: Date.now()
+        timestamp: Date.now(),
       });
-
     } catch (error) {
       logger.error('IntelligentCacheManager: Set operation failed', {
         key: keyString,
-        error: error instanceof Error ? error.message : String(error)
+        error: error instanceof Error ? error.message : String(error),
       });
       throw error;
     }
@@ -205,12 +209,12 @@ export class IntelligentCacheManager {
    */
   async delete(key: CacheKey): Promise<boolean> {
     const keyString = this.generateKeyString(key);
-    
+
     const l1Deleted = this.l1Cache.del(keyString) > 0;
     const l2Deleted = this.l2Cache.delete(keyString);
-    
+
     const deleted = l1Deleted || l2Deleted;
-    
+
     if (deleted) {
       this.emitEvent({
         id: this.generateEventId(),
@@ -219,7 +223,7 @@ export class IntelligentCacheManager {
         source: 'cache-manager',
         message: 'Item deleted',
         data: { key: keyString, l1Deleted, l2Deleted },
-        timestamp: Date.now()
+        timestamp: Date.now(),
       });
     }
 
@@ -236,7 +240,10 @@ export class IntelligentCacheManager {
     const l1Keys = this.l1Cache.keys();
     for (const key of l1Keys) {
       const item = this.l1Cache.get<CacheItem>(key);
-      if (item && item.metadata.tags.some(tag => tags.includes(tag))) {
+      if (
+        item &&
+        item.metadata.tags.some((tag: string) => tags.includes(tag))
+      ) {
         this.l1Cache.del(key);
         invalidatedCount++;
       }
@@ -244,7 +251,7 @@ export class IntelligentCacheManager {
 
     // Invalidate L2 cache
     for (const [key, item] of this.l2Cache.entries()) {
-      if (item.metadata.tags.some(tag => tags.includes(tag))) {
+      if (item.metadata.tags.some((tag: string) => tags.includes(tag))) {
         this.l2Cache.delete(key);
         invalidatedCount++;
       }
@@ -255,7 +262,7 @@ export class IntelligentCacheManager {
       target: tags,
       timestamp: Date.now(),
       reason: reason || 'Tag-based invalidation',
-      affectedItems: invalidatedCount
+      affectedItems: invalidatedCount,
     };
 
     this.emitEvent({
@@ -265,7 +272,7 @@ export class IntelligentCacheManager {
       source: 'cache-manager',
       message: 'Cache invalidated by tags',
       data: invalidationEvent,
-      timestamp: Date.now()
+      timestamp: Date.now(),
     });
 
     return invalidatedCount;
@@ -276,9 +283,9 @@ export class IntelligentCacheManager {
    */
   async bulkGet<T>(keys: CacheKey[]): Promise<Map<string, T | null>> {
     const results = new Map<string, T | null>();
-    
+
     // Batch process keys for better performance
-    const batchPromises = keys.map(async (key) => {
+    const batchPromises = keys.map(async key => {
       const keyString = this.generateKeyString(key);
       const value = await this.get<T>(key);
       results.set(keyString, value);
@@ -291,10 +298,10 @@ export class IntelligentCacheManager {
   async bulkSet<T>(
     items: Array<{ key: CacheKey; data: T; options?: any }>
   ): Promise<void> {
-    const setPromises = items.map(item => 
+    const setPromises = items.map(item =>
       this.set(item.key, item.data, item.options)
     );
-    
+
     await Promise.all(setPromises);
   }
 
@@ -306,11 +313,11 @@ export class IntelligentCacheManager {
     options: { concurrency?: number; priority?: CachePriority } = {}
   ): Promise<void> {
     const { concurrency = 5, priority = 'medium' } = options;
-    
+
     const chunks = this.chunkArray(entries, concurrency);
-    
+
     for (const chunk of chunks) {
-      const warmPromises = chunk.map(async (entry) => {
+      const warmPromises = chunk.map(async entry => {
         try {
           const existing = await this.get(entry.key);
           if (!existing) {
@@ -320,11 +327,11 @@ export class IntelligentCacheManager {
         } catch (error) {
           logger.warn('IntelligentCacheManager: Cache warming failed for key', {
             key: this.generateKeyString(entry.key),
-            error: error instanceof Error ? error.message : String(error)
+            error: error instanceof Error ? error.message : String(error),
           });
         }
       });
-      
+
       await Promise.all(warmPromises);
     }
 
@@ -335,7 +342,7 @@ export class IntelligentCacheManager {
       source: 'cache-manager',
       message: 'Cache warming completed',
       data: { entriesWarmed: entries.length },
-      timestamp: Date.now()
+      timestamp: Date.now(),
     });
   }
 
@@ -370,13 +377,17 @@ export class IntelligentCacheManager {
     // Check hit rate
     if (metrics.hitRate < 0.3) {
       issues.push('Low cache hit rate detected');
-      recommendations.push('Review cache TTL settings and data access patterns');
+      recommendations.push(
+        'Review cache TTL settings and data access patterns'
+      );
       status = 'degraded';
     }
 
     // Check memory usage
-    const l1Utilization = metrics.levelDistribution.l1.items / this.config.levels.l1.maxSize;
-    const l2Utilization = metrics.levelDistribution.l2.items / this.config.levels.l2.max;
+    const l1Utilization =
+      metrics.levelDistribution.l1.items / this.config.levels.l1.maxSize;
+    const l2Utilization =
+      metrics.levelDistribution.l2.items / this.config.levels.l2.max;
 
     if (l1Utilization > 0.9) {
       issues.push('L1 cache nearly full');
@@ -386,7 +397,9 @@ export class IntelligentCacheManager {
 
     if (l2Utilization > 0.9) {
       issues.push('L2 cache nearly full');
-      recommendations.push('Increase L2 cache size or enable more aggressive cleanup');
+      recommendations.push(
+        'Increase L2 cache size or enable more aggressive cleanup'
+      );
       status = l2Utilization > 0.95 ? 'critical' : status;
     }
 
@@ -401,13 +414,13 @@ export class IntelligentCacheManager {
       status,
       metrics: {
         hitRate: metrics.hitRate,
-        memoryUsage: (metrics.totalSize / (1024 * 1024)), // MB
+        memoryUsage: metrics.totalSize / (1024 * 1024), // MB
         l1Utilization,
         l2Utilization,
-        compressionRatio: metrics.compressionRatio
+        compressionRatio: metrics.compressionRatio,
       },
       issues,
-      recommendations
+      recommendations,
     };
   }
 
@@ -426,7 +439,7 @@ export class IntelligentCacheManager {
   clearAll(): void {
     this.l1Cache.flushAll();
     this.l2Cache.clear();
-    
+
     this.emitEvent({
       id: this.generateEventId(),
       type: 'optimization',
@@ -434,7 +447,7 @@ export class IntelligentCacheManager {
       source: 'cache-manager',
       message: 'All caches cleared',
       data: {},
-      timestamp: Date.now()
+      timestamp: Date.now(),
     });
   }
 
@@ -443,18 +456,18 @@ export class IntelligentCacheManager {
    */
   destroy(): void {
     if (this.destroyed) return;
-    
+
     this.destroyed = true;
     this.clearAll();
-    
+
     if (this.cleanupInterval) {
       clearInterval(this.cleanupInterval);
     }
-    
+
     if (this.metricsUpdateInterval) {
       clearInterval(this.metricsUpdateInterval);
     }
-    
+
     this.l1Cache.close();
     this.eventCallbacks.length = 0;
 
@@ -464,7 +477,9 @@ export class IntelligentCacheManager {
   /**
    * Private helper methods
    */
-  private buildConfiguration(config: Partial<CacheConfiguration>): CacheConfiguration {
+  private buildConfiguration(
+    config: Partial<CacheConfiguration>
+  ): CacheConfiguration {
     return {
       levels: {
         l1: {
@@ -472,7 +487,7 @@ export class IntelligentCacheManager {
           ttl: 300, // 5 minutes
           maxSize: 1000,
           checkInterval: 60,
-          ...config.levels?.l1
+          ...config.levels?.l1,
         },
         l2: {
           name: 'lru',
@@ -480,54 +495,54 @@ export class IntelligentCacheManager {
           ttl: 1800000, // 30 minutes
           updateAgeOnGet: true,
           sizeCalculation: true,
-          ...config.levels?.l2
-        }
+          ...config.levels?.l2,
+        },
       },
       strategies: {
         businessData: {
           ttl: 3600, // 1 hour
           priority: 'high',
           invalidationRules: ['business_update', 'location_change'],
-          compression: true
+          compression: true,
         },
         searchResults: {
           ttl: 900, // 15 minutes
           priority: 'high',
           invalidationRules: ['search_update', 'platform_change'],
-          compression: true
+          compression: true,
         },
         sessionData: {
           ttl: 300, // 5 minutes
           priority: 'medium',
           invalidationRules: ['session_expired'],
-          compression: false
+          compression: false,
         },
         proxyData: {
           ttl: 600, // 10 minutes
           priority: 'medium',
           invalidationRules: ['proxy_rotation'],
-          compression: false
+          compression: false,
         },
-        ...config.strategies
+        ...config.strategies,
       },
       compression: {
         enabled: true,
         algorithm: 'gzip',
         threshold: 1024, // 1KB
-        ...config.compression
+        ...config.compression,
       },
       analytics: {
         enabled: true,
         retentionDays: 7,
         metrics: ['hits', 'misses', 'evictions', 'size'],
-        ...config.analytics
+        ...config.analytics,
       },
       cleanup: {
         interval: 300, // 5 minutes
         aggressiveCleanup: false,
         memoryThreshold: 85, // percentage
-        ...config.cleanup
-      }
+        ...config.cleanup,
+      },
     };
   }
 
@@ -537,11 +552,11 @@ export class IntelligentCacheManager {
       maxKeys: this.config.levels.l1.maxSize,
       deleteOnExpire: true,
       checkperiod: this.config.levels.l1.checkInterval,
-      useClones: false // Performance optimization
+      useClones: false, // Performance optimization
     });
 
     // Set up cache events
-    this.l1Cache.on('expired', (key, value) => {
+    this.l1Cache.on('expired', (key: string, _value: unknown) => {
       this.emitEvent({
         id: this.generateEventId(),
         type: 'metric',
@@ -549,7 +564,7 @@ export class IntelligentCacheManager {
         source: 'cache-manager',
         message: 'L1 cache item expired',
         data: { key, level: 'l1' },
-        timestamp: Date.now()
+        timestamp: Date.now(),
       });
     });
   }
@@ -559,7 +574,7 @@ export class IntelligentCacheManager {
       max: this.config.levels.l2.max,
       ttl: this.config.levels.l2.ttl,
       updateAgeOnGet: this.config.levels.l2.updateAgeOnGet,
-      sizeCalculation: (item: CacheItem) => item.metadata.size || 1
+      sizeCalculation: (item: CacheItem) => item.metadata.size || 1,
     });
   }
 
@@ -574,13 +589,13 @@ export class IntelligentCacheManager {
       averageAccessTime: 0,
       levelDistribution: {
         l1: { items: 0, hitRate: 0, size: 0 },
-        l2: { items: 0, hitRate: 0, size: 0 }
+        l2: { items: 0, hitRate: 0, size: 0 },
       },
       performance: {
         gets: { count: 0, avgTime: 0 },
         sets: { count: 0, avgTime: 0 },
-        deletes: { count: 0, avgTime: 0 }
-      }
+        deletes: { count: 0, avgTime: 0 },
+      },
     };
   }
 
@@ -602,8 +617,9 @@ export class IntelligentCacheManager {
 
   private performCleanup(): void {
     const memoryUsage = process.memoryUsage();
-    const memoryPercentage = (memoryUsage.heapUsed / memoryUsage.heapTotal) * 100;
-    
+    const memoryPercentage =
+      (memoryUsage.heapUsed / memoryUsage.heapTotal) * 100;
+
     if (memoryPercentage > this.config.cleanup.memoryThreshold) {
       this.aggressiveCleanup();
     } else {
@@ -616,30 +632,40 @@ export class IntelligentCacheManager {
     // Clean up L2 cache based on access patterns
     let cleaned = 0;
     const now = Date.now();
-    
+
     for (const [key, item] of this.l2Cache.entries()) {
-      if (item.metadata.priority === 'low' && 
-          (now - item.metadata.lastAccessed) > 3600000) { // 1 hour
+      if (
+        item.metadata.priority === 'low' &&
+        now - item.metadata.lastAccessed > 3600000
+      ) {
+        // 1 hour
         this.l2Cache.delete(key);
         cleaned++;
       }
     }
 
     if (cleaned > 0) {
-      logger.debug('IntelligentCacheManager: Regular cleanup completed', { itemsCleaned: cleaned });
+      logger.debug('IntelligentCacheManager: Regular cleanup completed', {
+        itemsCleaned: cleaned,
+      });
     }
   }
 
   private aggressiveCleanup(): void {
-    logger.info('IntelligentCacheManager: Starting aggressive cleanup due to memory pressure');
-    
+    logger.info(
+      'IntelligentCacheManager: Starting aggressive cleanup due to memory pressure'
+    );
+
     // More aggressive cleanup when memory usage is high
     let cleaned = 0;
     const now = Date.now();
-    
+
     for (const [key, item] of this.l2Cache.entries()) {
-      if (item.metadata.priority !== 'critical' && 
-          (now - item.metadata.lastAccessed) > 1800000) { // 30 minutes
+      if (
+        item.metadata.priority !== 'critical' &&
+        now - item.metadata.lastAccessed > 1800000
+      ) {
+        // 30 minutes
         this.l2Cache.delete(key);
         cleaned++;
       }
@@ -652,35 +678,37 @@ export class IntelligentCacheManager {
       source: 'cache-manager',
       message: 'Aggressive cleanup performed due to memory pressure',
       data: { itemsCleaned: cleaned },
-      timestamp: Date.now()
+      timestamp: Date.now(),
     });
   }
 
   private updateCurrentMetrics(): void {
     const l1Stats = this.l1Cache.getStats();
     const l2Size = this.l2Cache.size;
-    
-    const totalHits = l1Stats.hits + (this.metrics.levelDistribution.l2.items * 0.6); // Estimate L2 hits
+
+    const totalHits =
+      l1Stats.hits + this.metrics.levelDistribution.l2.items * 0.6; // Estimate L2 hits
     const totalRequests = l1Stats.hits + l1Stats.misses;
-    
+
     this.metrics.totalItems = l1Stats.keys + l2Size;
     this.metrics.hitRate = totalRequests > 0 ? totalHits / totalRequests : 0;
     this.metrics.missRate = 1 - this.metrics.hitRate;
-    
+
     this.metrics.levelDistribution.l1 = {
       items: l1Stats.keys,
       hitRate: l1Stats.hits / Math.max(l1Stats.hits + l1Stats.misses, 1),
-      size: this.estimateL1Size()
+      size: this.estimateL1Size(),
     };
-    
+
     this.metrics.levelDistribution.l2 = {
       items: l2Size,
       hitRate: 0.6, // Estimated
-      size: this.estimateL2Size()
+      size: this.estimateL2Size(),
     };
-    
-    this.metrics.totalSize = this.metrics.levelDistribution.l1.size + 
-                            this.metrics.levelDistribution.l2.size;
+
+    this.metrics.totalSize =
+      this.metrics.levelDistribution.l1.size +
+      this.metrics.levelDistribution.l2.size;
   }
 
   private generateKeyString(key: CacheKey): string {
@@ -688,27 +716,33 @@ export class IntelligentCacheManager {
       key.type,
       key.platform || '',
       key.identifier,
-      key.version || ''
+      key.version || '',
     ].filter(Boolean);
-    
-    return createHash('sha256').update(parts.join(':')).digest('hex').substring(0, 32);
+
+    return createHash('sha256')
+      .update(parts.join(':'))
+      .digest('hex')
+      .substring(0, 32);
   }
 
   private getStrategy(type: string): any {
-    const strategyMap: Record<string, keyof CacheConfiguration['strategies']> = {
-      'business': 'businessData',
-      'search': 'searchResults',
-      'session': 'sessionData',
-      'proxy': 'proxyData'
-    };
-    
+    const strategyMap: Record<string, keyof CacheConfiguration['strategies']> =
+      {
+        business: 'businessData',
+        search: 'searchResults',
+        session: 'sessionData',
+        proxy: 'proxyData',
+      };
+
     return this.config.strategies[strategyMap[type] || 'businessData'];
   }
 
   private shouldPromoteToL1(item: CacheItem): boolean {
-    return item.metadata.priority === 'high' || 
-           item.metadata.priority === 'critical' ||
-           item.metadata.accessCount > 5;
+    return (
+      item.metadata.priority === 'high' ||
+      item.metadata.priority === 'critical' ||
+      item.metadata.accessCount > 5
+    );
   }
 
   private async promoteToL1(key: string, item: CacheItem): Promise<void> {
@@ -718,62 +752,68 @@ export class IntelligentCacheManager {
 
   private getTtlForPriority(priority: CachePriority): number {
     switch (priority) {
-      case 'critical': return 3600; // 1 hour
-      case 'high': return 1800; // 30 minutes
-      case 'medium': return 900; // 15 minutes
-      case 'low': return 300; // 5 minutes
-      default: return 600; // 10 minutes
+      case 'critical':
+        return 3600; // 1 hour
+      case 'high':
+        return 1800; // 30 minutes
+      case 'medium':
+        return 900; // 15 minutes
+      case 'low':
+        return 300; // 5 minutes
+      default:
+        return 600; // 10 minutes
     }
   }
 
   private decidePlacement(item: CacheItem): { l1: boolean; l2: boolean } {
     const { priority, size } = item.metadata;
-    
+
     // Always try L1 for critical and high priority items
     if (priority === 'critical' || priority === 'high') {
       return { l1: true, l2: true };
     }
-    
+
     // Small items go to L1, large items to L2
-    if (size < 10240) { // 10KB
+    if (size < 10240) {
+      // 10KB
       return { l1: true, l2: false };
     }
-    
+
     // Default to L2 for larger, lower priority items
     return { l1: false, l2: true };
   }
 
   private compressData<T>(data: T): Buffer | T {
     if (!this.config.compression.enabled) return data;
-    
+
     try {
       const jsonString = JSON.stringify(data);
       if (jsonString.length < this.config.compression.threshold) {
         return data;
       }
-      
+
       return gzipSync(Buffer.from(jsonString));
     } catch (error) {
       logger.warn('IntelligentCacheManager: Compression failed', {
-        error: error instanceof Error ? error.message : String(error)
+        error: error instanceof Error ? error.message : String(error),
       });
       return data;
     }
   }
 
-  private decompressData<T>(data: any, isCompressed: boolean): T {
+  private decompressData<T>(data: T | Buffer, isCompressed: boolean): T {
     if (!isCompressed || !Buffer.isBuffer(data)) {
-      return data;
+      return data as T;
     }
-    
+
     try {
-      const decompressed = gunzipSync(data);
-      return JSON.parse(decompressed.toString());
+      const decompressed = gunzipSync(data as Buffer);
+      return JSON.parse(decompressed.toString()) as T;
     } catch (error) {
       logger.error('IntelligentCacheManager: Decompression failed', {
-        error: error instanceof Error ? error.message : String(error)
+        error: error instanceof Error ? error.message : String(error),
       });
-      return data;
+      return data as T;
     }
   }
 
@@ -784,17 +824,21 @@ export class IntelligentCacheManager {
 
   private updateMetrics(
     operation: 'hit' | 'miss' | 'set' | 'delete',
-    level: 'l1' | 'l2' | null,
+    _level: 'l1' | 'l2' | null,
     duration: number
   ): void {
     if (operation === 'hit' || operation === 'miss') {
       const perfMetric = this.metrics.performance.gets;
       perfMetric.count++;
-      perfMetric.avgTime = (perfMetric.avgTime * (perfMetric.count - 1) + duration) / perfMetric.count;
+      perfMetric.avgTime =
+        (perfMetric.avgTime * (perfMetric.count - 1) + duration) /
+        perfMetric.count;
     } else if (operation === 'set') {
       const perfMetric = this.metrics.performance.sets;
       perfMetric.count++;
-      perfMetric.avgTime = (perfMetric.avgTime * (perfMetric.count - 1) + duration) / perfMetric.count;
+      perfMetric.avgTime =
+        (perfMetric.avgTime * (perfMetric.count - 1) + duration) /
+        perfMetric.count;
     }
   }
 
@@ -827,7 +871,7 @@ export class IntelligentCacheManager {
         callback(event);
       } catch (error) {
         logger.warn('IntelligentCacheManager: Event callback failed', {
-          error: error instanceof Error ? error.message : String(error)
+          error: error instanceof Error ? error.message : String(error),
         });
       }
     });

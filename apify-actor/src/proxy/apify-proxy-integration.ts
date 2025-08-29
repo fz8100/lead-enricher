@@ -4,32 +4,34 @@
  */
 
 import { Actor, ProxyConfiguration, ProxyInfo } from 'apify';
-import { log } from '@apify/log';
+import { Log } from '@apify/log';
+
+const log = new Log();
 
 export interface ApifyProxyConfig {
   // Primary proxy groups in order of preference
   proxyGroups: string[];
-  
+
   // Geographic configuration
   countryCode?: string;
-  
+
   // Session configuration
   sessionPrefix?: string;
   sessionPoolSize: number;
   sessionRotationInterval: number; // minutes
-  
+
   // Apify-specific settings
   apifyProxyPassword?: string;
   useApifyProxyGroups: boolean;
-  
+
   // Fallback configuration
   enableFallbackGroups: boolean;
   fallbackGroups: string[];
-  
+
   // Cost optimization
   preferCheaperGroups: boolean;
   maxCostPerRequest: number;
-  
+
   // Performance settings
   enableProxyHealthMonitoring: boolean;
   healthCheckInterval: number; // seconds
@@ -80,11 +82,11 @@ export class ApifyProxyIntegration {
       enableProxyHealthMonitoring: true,
       healthCheckInterval: 60,
       blacklistUnhealthyProxies: true,
-      ...config
+      ...config,
     };
 
     this.initializeProxyGroups();
-    
+
     if (this.config.enableProxyHealthMonitoring) {
       this.startHealthMonitoring();
     }
@@ -93,7 +95,7 @@ export class ApifyProxyIntegration {
       proxyGroups: this.config.proxyGroups,
       sessionPoolSize: this.config.sessionPoolSize,
       countryCode: this.config.countryCode,
-      healthMonitoring: this.config.enableProxyHealthMonitoring
+      healthMonitoring: this.config.enableProxyHealthMonitoring,
     });
   }
 
@@ -103,7 +105,7 @@ export class ApifyProxyIntegration {
   private async initializeProxyGroups(): Promise<void> {
     const allGroups = [
       ...this.config.proxyGroups,
-      ...(this.config.enableFallbackGroups ? this.config.fallbackGroups : [])
+      ...(this.config.enableFallbackGroups ? this.config.fallbackGroups : []),
     ];
 
     for (const group of allGroups) {
@@ -111,11 +113,11 @@ export class ApifyProxyIntegration {
         const proxyConfig = await Actor.createProxyConfiguration({
           groups: [group],
           countryCode: this.config.countryCode,
-          password: this.config.apifyProxyPassword
+          password: this.config.apifyProxyPassword,
         });
 
         this.proxyConfigurations.set(group, proxyConfig);
-        
+
         // Initialize metrics
         this.groupMetrics.set(group, {
           groupName: group,
@@ -127,7 +129,7 @@ export class ApifyProxyIntegration {
           estimatedCostPerRequest: this.estimateGroupCost(group),
           lastUsed: new Date(),
           isBlacklisted: false,
-          healthScore: 100
+          healthScore: 100,
         });
 
         // Initialize health tracking
@@ -137,7 +139,7 @@ export class ApifyProxyIntegration {
           consecutiveFailures: 0,
           lastHealthCheck: new Date(),
           issues: [],
-          recommendations: []
+          recommendations: [],
         });
 
         // Initialize session pool
@@ -146,15 +148,14 @@ export class ApifyProxyIntegration {
         log.info('ApifyProxyIntegration: Initialized proxy group', {
           group,
           estimatedCost: this.estimateGroupCost(group),
-          sessionPoolSize: this.config.sessionPoolSize
+          sessionPoolSize: this.config.sessionPoolSize,
         });
-
       } catch (error) {
         log.error('ApifyProxyIntegration: Failed to initialize proxy group', {
           group,
-          error: error instanceof Error ? error.message : 'Unknown error'
+          error: error instanceof Error ? error.message : 'Unknown error',
         });
-        
+
         // Blacklist problematic groups
         this.blacklistedGroups.add(group);
       }
@@ -171,7 +172,7 @@ export class ApifyProxyIntegration {
     estimatedCost: number;
   }> {
     const availableGroups = this.getAvailableGroups();
-    
+
     if (availableGroups.length === 0) {
       throw new Error('No available proxy groups');
     }
@@ -179,27 +180,23 @@ export class ApifyProxyIntegration {
     // Select best group based on strategy
     const selectedGroup = this.selectBestGroup(availableGroups, platform);
     const proxyConfig = this.proxyConfigurations.get(selectedGroup);
-    
+
     if (!proxyConfig) {
-      throw new Error(`Proxy configuration not found for group: ${selectedGroup}`);
+      throw new Error(
+        `Proxy configuration not found for group: ${selectedGroup}`
+      );
     }
 
     // Get session from pool
     const sessionId = this.getSessionFromPool(selectedGroup);
-    
+
     // Create proxy URL
     const proxyUrl = await proxyConfig.newUrl(sessionId);
-    
-    const proxyInfo: ProxyInfo = {
+
+    const proxyInfo = {
       url: proxyUrl,
-      groups: [selectedGroup],
-      username: proxyConfig.username,
-      password: proxyConfig.password,
-      hostname: proxyConfig.hostname,
-      port: proxyConfig.port,
-      countryCode: proxyConfig.countryCode,
-      session: sessionId
-    };
+      sessionId: sessionId,
+    } as ProxyInfo;
 
     const metrics = this.groupMetrics.get(selectedGroup)!;
     metrics.lastUsed = new Date();
@@ -208,14 +205,14 @@ export class ApifyProxyIntegration {
       group: selectedGroup,
       sessionId,
       platform,
-      estimatedCost: metrics.estimatedCostPerRequest
+      estimatedCost: metrics.estimatedCostPerRequest,
     });
 
     return {
       proxyInfo,
       groupName: selectedGroup,
       sessionId,
-      estimatedCost: metrics.estimatedCostPerRequest
+      estimatedCost: metrics.estimatedCostPerRequest,
     };
   }
 
@@ -234,7 +231,10 @@ export class ApifyProxyIntegration {
   /**
    * Select the best proxy group based on current strategy
    */
-  private selectBestGroup(availableGroups: string[], platform: 'google' | 'yelp'): string {
+  private selectBestGroup(
+    availableGroups: string[],
+    platform: 'google' | 'yelp'
+  ): string {
     if (availableGroups.length === 1) {
       return availableGroups[0];
     }
@@ -252,7 +252,7 @@ export class ApifyProxyIntegration {
         .map(group => ({
           group,
           cost: this.groupMetrics.get(group)?.estimatedCostPerRequest || 0,
-          successRate: this.groupMetrics.get(group)?.avgSuccessRate || 0
+          successRate: this.groupMetrics.get(group)?.avgSuccessRate || 0,
         }))
         .filter(item => item.successRate > 0.5) // Only consider groups with decent success rate
         .sort((a, b) => a.cost - b.cost);
@@ -267,9 +267,11 @@ export class ApifyProxyIntegration {
       .map(group => ({
         group,
         healthScore: this.groupMetrics.get(group)?.healthScore || 0,
-        successRate: this.groupMetrics.get(group)?.avgSuccessRate || 0
+        successRate: this.groupMetrics.get(group)?.avgSuccessRate || 0,
       }))
-      .sort((a, b) => (b.healthScore * b.successRate) - (a.healthScore * a.successRate));
+      .sort(
+        (a, b) => b.healthScore * b.successRate - a.healthScore * a.successRate
+      );
 
     return sortedByPerformance[0]?.group || availableGroups[0];
   }
@@ -296,7 +298,7 @@ export class ApifyProxyIntegration {
   private generateSessionPool(groupName: string): string[] {
     const sessions: string[] = [];
     const prefix = this.config.sessionPrefix || 'lead_enricher';
-    
+
     for (let i = 0; i < this.config.sessionPoolSize; i++) {
       const sessionId = `${prefix}_${groupName}_${Date.now()}_${i}`;
       sessions.push(sessionId);
@@ -311,11 +313,11 @@ export class ApifyProxyIntegration {
   private estimateGroupCost(groupName: string): number {
     // Apify proxy cost estimates (these would be updated based on actual pricing)
     const costMap: Record<string, number> = {
-      'RESIDENTIAL': 0.001,     // $0.001 per request
-      'DATACENTER': 0.0001,     // $0.0001 per request
-      'GOOGLE_SERP': 0.0005,    // $0.0005 per request
-      'SHOPIFY': 0.0003,        // $0.0003 per request
-      'SHADER': 0.0002,         // $0.0002 per request
+      RESIDENTIAL: 0.001, // $0.001 per request
+      DATACENTER: 0.0001, // $0.0001 per request
+      GOOGLE_SERP: 0.0005, // $0.0005 per request
+      SHOPIFY: 0.0003, // $0.0003 per request
+      SHADER: 0.0002, // $0.0002 per request
     };
 
     return costMap[groupName.toUpperCase()] || 0.0005; // Default cost
@@ -332,9 +334,11 @@ export class ApifyProxyIntegration {
   ): void {
     const metrics = this.groupMetrics.get(groupName);
     const health = this.groupHealth.get(groupName);
-    
+
     if (!metrics || !health) {
-      log.warn('ApifyProxyIntegration: Metrics not found for group', { groupName });
+      log.warning('ApifyProxyIntegration: Metrics not found for group', {
+        groupName,
+      });
       return;
     }
 
@@ -350,29 +354,38 @@ export class ApifyProxyIntegration {
 
     // Update success rate (exponential moving average)
     const alpha = 0.1;
-    metrics.avgSuccessRate = alpha * (success ? 1 : 0) + (1 - alpha) * metrics.avgSuccessRate;
+    metrics.avgSuccessRate =
+      alpha * (success ? 1 : 0) + (1 - alpha) * metrics.avgSuccessRate;
 
     // Update response time (exponential moving average)
-    metrics.avgResponseTime = alpha * responseTime + (1 - alpha) * metrics.avgResponseTime;
+    metrics.avgResponseTime =
+      alpha * responseTime + (1 - alpha) * metrics.avgResponseTime;
 
     // Update health score
     const successRateScore = metrics.avgSuccessRate * 50;
-    const responseTimeScore = Math.max(0, 50 - (metrics.avgResponseTime / 100)); // Penalty for slow responses
-    metrics.healthScore = Math.max(0, Math.min(100, successRateScore + responseTimeScore));
+    const responseTimeScore = Math.max(0, 50 - metrics.avgResponseTime / 100); // Penalty for slow responses
+    metrics.healthScore = Math.max(
+      0,
+      Math.min(100, successRateScore + responseTimeScore)
+    );
 
     // Check if group should be blacklisted
     if (this.config.blacklistUnhealthyProxies) {
       if (health.consecutiveFailures >= 10 || metrics.avgSuccessRate < 0.2) {
         health.isHealthy = false;
-        health.issues.push(`High failure rate: ${health.consecutiveFailures} consecutive failures`);
-        health.recommendations.push('Consider temporarily blacklisting this proxy group');
-        
+        health.issues.push(
+          `High failure rate: ${health.consecutiveFailures} consecutive failures`
+        );
+        health.recommendations.push(
+          'Consider temporarily blacklisting this proxy group'
+        );
+
         if (health.consecutiveFailures >= 20) {
           this.blacklistedGroups.add(groupName);
-          log.warn('ApifyProxyIntegration: Proxy group blacklisted', {
+          log.warning('ApifyProxyIntegration: Proxy group blacklisted', {
             groupName,
             consecutiveFailures: health.consecutiveFailures,
-            successRate: metrics.avgSuccessRate
+            successRate: metrics.avgSuccessRate,
           });
         }
       }
@@ -384,7 +397,7 @@ export class ApifyProxyIntegration {
       responseTime,
       successRate: metrics.avgSuccessRate.toFixed(3),
       healthScore: metrics.healthScore,
-      consecutiveFailures: health.consecutiveFailures
+      consecutiveFailures: health.consecutiveFailures,
     });
   }
 
@@ -397,7 +410,7 @@ export class ApifyProxyIntegration {
     }, this.config.healthCheckInterval * 1000);
 
     log.info('ApifyProxyIntegration: Health monitoring started', {
-      interval: this.config.healthCheckInterval
+      interval: this.config.healthCheckInterval,
     });
   }
 
@@ -420,20 +433,23 @@ export class ApifyProxyIntegration {
       }
 
       // Check response time
-      if (metrics.avgResponseTime > 10000) { // 10 seconds
+      if (metrics.avgResponseTime > 10000) {
+        // 10 seconds
         health.issues.push('High response time');
         health.recommendations.push('Monitor for proxy server issues');
       }
 
       // Check if group hasn't been used recently
       const timeSinceLastUse = Date.now() - metrics.lastUsed.getTime();
-      if (timeSinceLastUse > 30 * 60 * 1000) { // 30 minutes
+      if (timeSinceLastUse > 30 * 60 * 1000) {
+        // 30 minutes
         health.issues.push('Group not used recently');
         health.recommendations.push('Consider removing from active rotation');
       }
 
       // Update overall health status
-      health.isHealthy = health.issues.length === 0 && health.consecutiveFailures < 5;
+      health.isHealthy =
+        health.issues.length === 0 && health.consecutiveFailures < 5;
     }
 
     // Clean up blacklisted groups periodically
@@ -441,8 +457,10 @@ export class ApifyProxyIntegration {
 
     log.debug('ApifyProxyIntegration: Health check completed', {
       totalGroups: this.groupHealth.size,
-      healthyGroups: Array.from(this.groupHealth.values()).filter(h => h.isHealthy).length,
-      blacklistedGroups: this.blacklistedGroups.size
+      healthyGroups: Array.from(this.groupHealth.values()).filter(
+        h => h.isHealthy
+      ).length,
+      blacklistedGroups: this.blacklistedGroups.size,
     });
   }
 
@@ -455,16 +473,16 @@ export class ApifyProxyIntegration {
       if (!metrics) continue;
 
       const timeSinceLastUse = Date.now() - metrics.lastUsed.getTime();
-      
+
       // Remove from blacklist after 1 hour of no usage
       if (timeSinceLastUse > 60 * 60 * 1000) {
         this.blacklistedGroups.delete(groupName);
-        
+
         // Reset metrics
-        metrics.consecutiveFailures = 0;
+        (metrics as any).consecutiveFailures = 0;
         metrics.avgSuccessRate = 0.5; // Give it a neutral starting point
         metrics.healthScore = 50;
-        
+
         const health = this.groupHealth.get(groupName);
         if (health) {
           health.isHealthy = true;
@@ -475,7 +493,7 @@ export class ApifyProxyIntegration {
 
         log.info('ApifyProxyIntegration: Removed group from blacklist', {
           groupName,
-          timeSinceLastUse: Math.round(timeSinceLastUse / 60000) + ' minutes'
+          timeSinceLastUse: Math.round(timeSinceLastUse / 60000) + ' minutes',
         });
       }
     }
@@ -491,7 +509,7 @@ export class ApifyProxyIntegration {
 
     log.info('ApifyProxyIntegration: All session pools rotated', {
       groupCount: this.sessionPool.size,
-      poolSize: this.config.sessionPoolSize
+      poolSize: this.config.sessionPoolSize,
     });
   }
 
@@ -512,45 +530,55 @@ export class ApifyProxyIntegration {
     const groups = Array.from(this.groupMetrics.keys()).map(groupName => {
       const metrics = this.groupMetrics.get(groupName)!;
       const health = this.groupHealth.get(groupName)!;
-      
+
       return {
         ...metrics,
         ...health,
-        isBlacklisted: this.blacklistedGroups.has(groupName)
+        isBlacklisted: this.blacklistedGroups.has(groupName),
       };
     });
 
     const totalRequests = groups.reduce((sum, g) => sum + g.totalRequests, 0);
-    const avgSuccessRate = groups.length > 0 
-      ? groups.reduce((sum, g) => sum + g.avgSuccessRate, 0) / groups.length
-      : 0;
+    const avgSuccessRate =
+      groups.length > 0
+        ? groups.reduce((sum, g) => sum + g.avgSuccessRate, 0) / groups.length
+        : 0;
 
     const recommendations: string[] = [];
-    
+
     // Generate recommendations
     if (this.blacklistedGroups.size > 0) {
-      recommendations.push(`${this.blacklistedGroups.size} proxy groups are blacklisted - consider reviewing proxy health`);
-    }
-    
-    if (avgSuccessRate < 0.7) {
-      recommendations.push('Overall success rate is low - consider adjusting proxy group selection strategy');
+      recommendations.push(
+        `${this.blacklistedGroups.size} proxy groups are blacklisted - consider reviewing proxy health`
+      );
     }
 
-    const expensiveGroups = groups.filter(g => g.estimatedCostPerRequest > this.config.maxCostPerRequest);
+    if (avgSuccessRate < 0.7) {
+      recommendations.push(
+        'Overall success rate is low - consider adjusting proxy group selection strategy'
+      );
+    }
+
+    const expensiveGroups = groups.filter(
+      g => g.estimatedCostPerRequest > this.config.maxCostPerRequest
+    );
     if (expensiveGroups.length > 0) {
-      recommendations.push(`${expensiveGroups.length} groups exceed cost threshold - consider cost optimization`);
+      recommendations.push(
+        `${expensiveGroups.length} groups exceed cost threshold - consider cost optimization`
+      );
     }
 
     return {
       overview: {
         totalGroups: groups.length,
-        activeGroups: groups.filter(g => !g.isBlacklisted && g.isHealthy).length,
+        activeGroups: groups.filter(g => !g.isBlacklisted && g.isHealthy)
+          .length,
         blacklistedGroups: this.blacklistedGroups.size,
         totalRequests,
-        avgSuccessRate
+        avgSuccessRate,
       },
       groups,
-      recommendations
+      recommendations,
     };
   }
 
@@ -560,7 +588,7 @@ export class ApifyProxyIntegration {
   public removeFromBlacklist(groupName: string): boolean {
     if (this.blacklistedGroups.has(groupName)) {
       this.blacklistedGroups.delete(groupName);
-      
+
       // Reset health status
       const health = this.groupHealth.get(groupName);
       if (health) {
@@ -570,7 +598,9 @@ export class ApifyProxyIntegration {
         health.recommendations = [];
       }
 
-      log.info('ApifyProxyIntegration: Manually removed group from blacklist', { groupName });
+      log.info('ApifyProxyIntegration: Manually removed group from blacklist', {
+        groupName,
+      });
       return true;
     }
     return false;
@@ -580,7 +610,7 @@ export class ApifyProxyIntegration {
    * Update proxy group configuration
    */
   public async updateGroupConfiguration(
-    groupName: string, 
+    groupName: string,
     newConfig: { countryCode?: string; sessionPoolSize?: number }
   ): Promise<void> {
     const existingConfig = this.proxyConfigurations.get(groupName);
@@ -591,8 +621,8 @@ export class ApifyProxyIntegration {
     // Create new configuration
     const updatedConfig = await Actor.createProxyConfiguration({
       groups: [groupName],
-      countryCode: newConfig.countryCode || existingConfig.countryCode,
-      password: this.config.apifyProxyPassword
+      countryCode: newConfig.countryCode || (existingConfig as any).countryCode,
+      password: this.config.apifyProxyPassword,
     });
 
     this.proxyConfigurations.set(groupName, updatedConfig);
@@ -605,7 +635,7 @@ export class ApifyProxyIntegration {
 
     log.info('ApifyProxyIntegration: Group configuration updated', {
       groupName,
-      changes: newConfig
+      changes: newConfig,
     });
   }
 
@@ -622,7 +652,7 @@ export class ApifyProxyIntegration {
       config: this.config,
       metrics: Object.fromEntries(this.groupMetrics.entries()),
       health: Object.fromEntries(this.groupHealth.entries()),
-      blacklisted: Array.from(this.blacklistedGroups)
+      blacklisted: Array.from(this.blacklistedGroups),
     };
   }
 

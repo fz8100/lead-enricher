@@ -27,7 +27,7 @@ export interface CacheConfiguration {
       ttl: number; // seconds
     };
   };
-  
+
   // Cache strategies by data type
   strategies: {
     businessData: {
@@ -55,7 +55,7 @@ export interface CacheConfiguration {
       compression: boolean;
     };
   };
-  
+
   // Performance settings
   compression: {
     enabled: boolean;
@@ -77,7 +77,13 @@ export interface CacheConfiguration {
 export type CachePriority = 'low' | 'medium' | 'high' | 'critical';
 
 export interface CacheKey {
-  type: 'business' | 'search' | 'session' | 'proxy' | 'geocoding' | 'validation';
+  type:
+    | 'business'
+    | 'search'
+    | 'session'
+    | 'proxy'
+    | 'geocoding'
+    | 'validation';
   platform?: 'google' | 'yelp';
   identifier: string;
   version?: string;
@@ -130,7 +136,7 @@ export interface ConcurrencyConfiguration {
     batchTimeout: number; // ms
     strategy: 'location' | 'category' | 'mixed' | 'priority';
   };
-  
+
   // Connection pooling
   connectionPool: {
     maxConnections: number;
@@ -140,14 +146,14 @@ export interface ConcurrencyConfiguration {
     keepAliveTimeout: number; // ms
     reuseConnections: boolean;
   };
-  
+
   // Queue management
   queues: {
     high: { maxSize: number; timeout: number };
     medium: { maxSize: number; timeout: number };
     low: { maxSize: number; timeout: number };
   };
-  
+
   // Resource limits
   resources: {
     maxMemoryMB: number;
@@ -155,7 +161,7 @@ export interface ConcurrencyConfiguration {
     maxRequestsPerSecond: number;
     cpuThrottleThreshold: number; // percentage
   };
-  
+
   // Circuit breaker
   circuitBreaker: {
     enabled: boolean;
@@ -180,7 +186,11 @@ export interface ProcessingBatch<T> {
   };
 }
 
-export type BatchStrategy = 'location_based' | 'category_based' | 'priority_based' | 'mixed_optimization';
+export type BatchStrategy =
+  | 'location_based'
+  | 'category_based'
+  | 'priority_based'
+  | 'mixed_optimization';
 
 export interface BatchingMetrics {
   totalBatches: number;
@@ -206,7 +216,7 @@ export interface PerformanceConfiguration {
       cpuUsage: number; // percentage
     };
   };
-  
+
   // Memory optimization
   memory: {
     gcInterval: number; // ms
@@ -214,7 +224,7 @@ export interface PerformanceConfiguration {
     streamingThreshold: number; // bytes
     compressionEnabled: boolean;
   };
-  
+
   // Performance tracking
   tracking: {
     trackRequests: boolean;
@@ -236,7 +246,7 @@ export interface PerformanceMetrics {
     activeBatches: number;
     queueSizes: Record<string, number>;
   };
-  
+
   // Historical data
   historical: {
     timestamps: number[];
@@ -245,7 +255,7 @@ export interface PerformanceMetrics {
     memoryHistory: number[];
     cpuHistory: number[];
   };
-  
+
   // Performance grades
   grades: {
     overall: PerformanceGrade;
@@ -254,7 +264,7 @@ export interface PerformanceMetrics {
     reliability: PerformanceGrade;
     efficiency: PerformanceGrade;
   };
-  
+
   // Bottlenecks and recommendations
   bottlenecks: BottleneckAnalysis[];
   recommendations: PerformanceRecommendation[];
@@ -290,7 +300,7 @@ export interface ResourceConfiguration {
     streamingThreshold: number; // bytes
     bufferSize: number; // bytes
   };
-  
+
   // Connection management
   connections: {
     poolSize: number;
@@ -298,7 +308,7 @@ export interface ResourceConfiguration {
     idleTimeout: number; // ms
     maxRetries: number;
   };
-  
+
   // File system
   fileSystem: {
     tempDirectory: string;
@@ -306,7 +316,7 @@ export interface ResourceConfiguration {
     cleanupInterval: number; // ms
     retentionTime: number; // ms
   };
-  
+
   // Process management
   process: {
     maxWorkers: number;
@@ -392,7 +402,7 @@ export interface InvalidationConfiguration {
       enabled: boolean;
       triggers: string[];
     };
-    sizeBasedl: {
+    sizeBased: {
       enabled: boolean;
       thresholds: Record<string, number>;
     };
@@ -422,7 +432,7 @@ export interface PerformanceStatistics {
     failedRequests: number;
     averageResponseTime: number;
   };
-  
+
   // Cache statistics
   cache: {
     hitRate: number;
@@ -431,7 +441,7 @@ export interface PerformanceStatistics {
     compressionRatio: number;
     totalSize: number;
   };
-  
+
   // Concurrency statistics
   concurrency: {
     averageConcurrency: number;
@@ -439,7 +449,7 @@ export interface PerformanceStatistics {
     queueUtilization: number;
     batchEfficiency: number;
   };
-  
+
   // Resource statistics
   resources: {
     memoryEfficiency: number;
@@ -447,7 +457,7 @@ export interface PerformanceStatistics {
     networkUtilization: number;
     diskUtilization: number;
   };
-  
+
   // Time series data
   timeSeries: {
     interval: number; // ms
@@ -561,7 +571,11 @@ export interface OptimizationStrategy {
     value: number;
   }>;
   actions: Array<{
-    type: 'cache_adjust' | 'concurrency_adjust' | 'memory_cleanup' | 'queue_rebalance';
+    type:
+      | 'cache_adjust'
+      | 'concurrency_adjust'
+      | 'memory_cleanup'
+      | 'queue_rebalance';
     parameters: Record<string, any>;
   }>;
   cooldown: number; // ms

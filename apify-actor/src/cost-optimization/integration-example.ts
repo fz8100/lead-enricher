@@ -3,13 +3,16 @@
  * Demonstrates how to integrate the cost optimization system with the main actor
  */
 
-import { log } from '@apify/log';
+import { Log } from '@apify/log';
+
+const log = new Log();
 import {
   CostOptimizationSystem,
   DEFAULT_COST_OPTIMIZATION_CONFIG,
-  DEFAULT_MONITORING_CONFIG
+  DEFAULT_MONITORING_CONFIG,
 } from './index';
 import { ActorInput } from '../types/actor.types';
+import { ApolloLeadData } from '../types/shared.types';
 
 /**
  * Example integration with the main lead enricher actor
@@ -26,10 +29,10 @@ export class CostOptimizedLeadEnricher {
       ...DEFAULT_COST_OPTIMIZATION_CONFIG,
       maxBudget: input.maxProxyCost,
       datacenterCostPerRequest: 0.0001, // Apify datacenter proxy cost
-      residentialCostPerRequest: 0.001,  // Apify residential proxy cost
+      residentialCostPerRequest: 0.001, // Apify residential proxy cost
       enableDynamicProxySelection: true,
       enableCacheOptimization: true,
-      enableBatchProcessing: true
+      enableBatchProcessing: true,
     };
 
     this.costOptimizer = new CostOptimizationSystem(
@@ -43,52 +46,55 @@ export class CostOptimizedLeadEnricher {
     log.info('CostOptimizedLeadEnricher: Initialized with cost optimization', {
       maxBudget: input.maxProxyCost,
       trackingEnabled: true,
-      optimizationEnabled: true
+      optimizationEnabled: true,
     });
   }
 
   private setupCostOptimizationHandlers(): void {
     // Handle rate limiting requests
-    this.costOptimizer.on('rateLimitRequired', (params) => {
+    this.costOptimizer.on('rateLimitRequired', params => {
       this.rateLimitActive = true;
-      log.warn('CostOptimizedLeadEnricher: Rate limiting activated', params);
-      
+      log.warning('CostOptimizedLeadEnricher: Rate limiting activated', params);
+
       // Implement actual rate limiting in your processing loop
       this.implementRateLimit(params.newLimit);
     });
 
     // Handle proxy strategy changes
-    this.costOptimizer.on('proxyStrategyChange', (params) => {
+    this.costOptimizer.on('proxyStrategyChange', params => {
       this.forcedDatacenterProxies = params.forceDatacenter;
-      log.warn('CostOptimizedLeadEnricher: Proxy strategy changed', params);
-      
+      log.warning('CostOptimizedLeadEnricher: Proxy strategy changed', params);
+
       // Update proxy selection logic
       this.updateProxyStrategy(params);
     });
 
     // Handle emergency stop
-    this.costOptimizer.on('emergencyStop', (params) => {
+    this.costOptimizer.on('emergencyStop', params => {
       this.emergencyStopActive = true;
       log.error('CostOptimizedLeadEnricher: EMERGENCY STOP ACTIVATED', params);
-      
+
       // Implement emergency stop logic
       this.handleEmergencyStop(params);
     });
 
     // Handle cache optimization
-    this.costOptimizer.on('cacheOptimization', (params) => {
-      log.info('CostOptimizedLeadEnricher: Cache optimization requested', params);
-      
+    this.costOptimizer.on('cacheOptimization', params => {
+      log.info(
+        'CostOptimizedLeadEnricher: Cache optimization requested',
+        params
+      );
+
       // Implement cache optimization
       this.optimizeCache(params);
     });
 
     // Handle budget alerts
-    this.costOptimizer.on('budgetAlert', (alert) => {
-      log.warn('CostOptimizedLeadEnricher: Budget alert received', {
+    this.costOptimizer.on('budgetAlert', alert => {
+      log.warning('CostOptimizedLeadEnricher: Budget alert received', {
         level: alert.level,
         budgetPercentage: `${(alert.budgetPercentage * 100).toFixed(2)}%`,
-        currentCost: alert.currentCost
+        currentCost: alert.currentCost,
       });
     });
   }
@@ -122,12 +128,12 @@ export class CostOptimizedLeadEnricher {
 
     // Get optimal proxy selection
     const proxySelection = this.costOptimizer.selectOptimalProxy(platform);
-    
+
     log.debug('CostOptimizedLeadEnricher: Processing lead', {
       platform,
       selectedProxy: proxySelection.proxyType,
       confidence: proxySelection.confidence,
-      reasoning: proxySelection.reasoning
+      reasoning: proxySelection.reasoning,
     });
 
     const startTime = Date.now();
@@ -177,17 +183,17 @@ export class CostOptimizedLeadEnricher {
         data: responseData,
         costInfo: {
           proxyType: proxySelection.proxyType,
-          cost: proxySelection.proxyType === 'datacenter' 
-            ? DEFAULT_COST_OPTIMIZATION_CONFIG.datacenterCostPerRequest 
-            : DEFAULT_COST_OPTIMIZATION_CONFIG.residentialCostPerRequest,
+          cost:
+            proxySelection.proxyType === 'datacenter'
+              ? DEFAULT_COST_OPTIMIZATION_CONFIG.datacenterCostPerRequest
+              : DEFAULT_COST_OPTIMIZATION_CONFIG.residentialCostPerRequest,
           responseTime,
-          optimizationApplied: proxySelection.confidence > 0.8
-        }
+          optimizationApplied: proxySelection.confidence > 0.8,
+        },
       };
-
     } catch (error) {
       responseTime = Date.now() - startTime;
-      
+
       // Still record the failed request for cost tracking
       await this.costOptimizer.recordProxyRequest(
         proxySelection.proxyType,
@@ -227,12 +233,17 @@ export class CostOptimizedLeadEnricher {
 
     // Get optimization recommendations for batch processing
     const recommendations = this.costOptimizer.getOptimizationRecommendations();
-    const batchOptimization = recommendations.find(r => r.type === 'batch_processing');
+    const batchOptimization = recommendations.find(
+      r => r.type === 'batch_processing'
+    );
 
     let batchSize = 10; // default
     if (batchOptimization) {
       // Apply batch size optimization
-      batchSize = batchOptimization.actionPlan[0]?.parameters?.optimalBatchSize || 10;
+      const parameters = batchOptimization.actionPlan[0]?.parameters;
+      if (parameters && typeof parameters.optimalBatchSize === 'number') {
+        batchSize = parameters.optimalBatchSize;
+      }
       optimizationsApplied.push(`Optimal batch size: ${batchSize}`);
     }
 
@@ -240,32 +251,50 @@ export class CostOptimizedLeadEnricher {
       totalLeads: leads.length,
       batchSize,
       platform,
-      optimizationsApplied
+      optimizationsApplied,
     });
 
     // Process leads in optimized batches
     for (let i = 0; i < leads.length; i += batchSize) {
       const batch = leads.slice(i, i + batchSize);
-      
+
       // Check budget before each batch
       if (this.costOptimizer.isBudgetExceeded()) {
-        log.warn('CostOptimizedLeadEnricher: Budget exceeded during batch processing');
+        log.warning(
+          'CostOptimizedLeadEnricher: Budget exceeded during batch processing'
+        );
         break;
       }
 
       // Process batch with concurrency control
       const batchPromises = batch.map(async (lead, index) => {
         try {
-          const result = await this.processLead(lead, platform, `${sessionId}_batch_${i + index}`);
+          const result = await this.processLead(
+            lead,
+            platform,
+            `${sessionId}_batch_${i + index}`
+          );
           totalCost += result.costInfo.cost;
           if (result.success) successCount++;
           return result;
         } catch (error) {
-          log.error('CostOptimizedLeadEnricher: Error processing lead in batch', {
-            leadIndex: i + index,
-            error: error instanceof Error ? error.message : String(error)
-          });
-          return { success: false, data: null, costInfo: { proxyType: 'datacenter', cost: 0, responseTime: 0, optimizationApplied: false } };
+          log.error(
+            'CostOptimizedLeadEnricher: Error processing lead in batch',
+            {
+              leadIndex: i + index,
+              error: error instanceof Error ? error.message : String(error),
+            }
+          );
+          return {
+            success: false,
+            data: null,
+            costInfo: {
+              proxyType: 'datacenter',
+              cost: 0,
+              responseTime: 0,
+              optimizationApplied: false,
+            },
+          };
         }
       });
 
@@ -289,8 +318,8 @@ export class CostOptimizedLeadEnricher {
         avgCostPerLead,
         successRate,
         totalProcessingTime,
-        optimizationsApplied
-      }
+        optimizationsApplied,
+      },
     };
   }
 
@@ -304,10 +333,13 @@ export class CostOptimizedLeadEnricher {
   /**
    * Generate cost optimization report
    */
-  public async generateCostReport(period?: { start: Date; end: Date }): Promise<any> {
+  public async generateCostReport(period?: {
+    start: Date;
+    end: Date;
+  }): Promise<any> {
     const defaultPeriod = period || {
       start: new Date(Date.now() - 24 * 60 * 60 * 1000), // 24 hours ago
-      end: new Date()
+      end: new Date(),
     };
 
     return this.costOptimizer.generateCostReport(defaultPeriod);
@@ -322,14 +354,14 @@ export class CostOptimizedLeadEnricher {
       processingControls: {
         rateLimitActive: this.rateLimitActive,
         forcedDatacenterProxies: this.forcedDatacenterProxies,
-        emergencyStopActive: this.emergencyStopActive
+        emergencyStopActive: this.emergencyStopActive,
       },
       budgetInfo: {
         currentCost: this.costOptimizer.getCurrentMetrics().currentTotalCost,
         budgetUtilization: this.costOptimizer.getBudgetUtilization(),
         remainingBudget: this.costOptimizer.getRemainingBudget(),
-        estimatedTimeRemaining: this.costOptimizer.getRemainingBudgetTime()
-      }
+        estimatedTimeRemaining: this.costOptimizer.getRemainingBudgetTime(),
+      },
     };
   }
 
@@ -340,19 +372,19 @@ export class CostOptimizedLeadEnricher {
   ): Promise<{ success: boolean; data: any }> {
     // This would integrate with your actual scraping logic
     // For example, you might call your existing scrapers here
-    
+
     // Simulate scraping with different success rates based on proxy type
-    const baseSuccessRate = platform === 'google' ? 0.85 : 0.90;
+    const baseSuccessRate = platform === 'google' ? 0.85 : 0.9;
     const proxyMultiplier = proxyType === 'residential' ? 1.1 : 0.95;
     const successRate = Math.min(0.98, baseSuccessRate * proxyMultiplier);
-    
+
     const isSuccessful = Math.random() < successRate;
-    
+
     // Simulate processing delay
     const baseDelay = platform === 'google' ? 2000 : 1800;
     const proxyDelay = proxyType === 'residential' ? 0.8 : 1.0;
     const delay = baseDelay * proxyDelay;
-    
+
     await new Promise(resolve => setTimeout(resolve, delay));
 
     if (isSuccessful) {
@@ -365,18 +397,21 @@ export class CostOptimizedLeadEnricher {
           website: 'https://example.com',
           rating: 4.2,
           reviewCount: 157,
-          platform: platform
-        }
+          platform: platform,
+        },
       };
     } else {
       return {
         success: false,
-        data: null
+        data: null,
       };
     }
   }
 
-  private calculateComputeUnits(platform: string, responseTime: number): number {
+  private calculateComputeUnits(
+    platform: string,
+    responseTime: number
+  ): number {
     // Calculate compute units based on processing complexity
     const baseUnits = platform === 'google' ? 10 : 8;
     const timeMultiplier = Math.max(1, responseTime / 2000); // Scale with response time
@@ -386,7 +421,7 @@ export class CostOptimizedLeadEnricher {
   private async implementRateLimit(newLimit: number): Promise<void> {
     // This would implement actual rate limiting logic
     log.info('CostOptimizedLeadEnricher: Implementing rate limit', {
-      requestsPerMinute: newLimit
+      requestsPerMinute: newLimit,
     });
   }
 
@@ -405,8 +440,11 @@ export class CostOptimizedLeadEnricher {
 
   private handleEmergencyStop(params: any): void {
     // Handle emergency stop - save current state, stop processing
-    log.error('CostOptimizedLeadEnricher: Emergency stop handler activated', params);
-    
+    log.error(
+      'CostOptimizedLeadEnricher: Emergency stop handler activated',
+      params
+    );
+
     // You would implement logic to:
     // 1. Stop all current processing
     // 2. Save current state
@@ -417,7 +455,7 @@ export class CostOptimizedLeadEnricher {
   private optimizeCache(params: any): void {
     // Implement cache optimization
     log.info('CostOptimizedLeadEnricher: Optimizing cache', params);
-    
+
     // You would implement logic to:
     // 1. Expand cache size if needed
     // 2. Improve cache key strategy
@@ -437,7 +475,9 @@ export class CostOptimizedLeadEnricher {
 /**
  * Example usage in main actor
  */
-export async function exampleActorMainWithCostOptimization(input: ActorInput): Promise<void> {
+export async function exampleActorMainWithCostOptimization(
+  input: ActorInput
+): Promise<void> {
   const enricher = new CostOptimizedLeadEnricher(input);
 
   try {
@@ -456,7 +496,7 @@ export async function exampleActorMainWithCostOptimization(input: ActorInput): P
       totalCost: results.batchMetrics.totalCost,
       avgCostPerLead: results.batchMetrics.avgCostPerLead,
       successRate: `${(results.batchMetrics.successRate * 100).toFixed(2)}%`,
-      optimizationsApplied: results.batchMetrics.optimizationsApplied
+      optimizationsApplied: results.batchMetrics.optimizationsApplied,
     });
 
     // Generate final cost report
@@ -465,21 +505,20 @@ export async function exampleActorMainWithCostOptimization(input: ActorInput): P
       totalSpent: costReport.totalCostAnalysis.totalSpent,
       budgetUtilization: `${(costReport.totalCostAnalysis.budgetUtilization * 100).toFixed(2)}%`,
       totalSavings: costReport.optimizationResults.totalSavings,
-      efficiency: `${(costReport.performanceMetrics.efficiency * 100).toFixed(2)}%`
+      efficiency: `${(costReport.performanceMetrics.efficiency * 100).toFixed(2)}%`,
     });
 
     // Export results (integrate with existing export system)
     // await exportResults(results.results, input.exportFormats);
-
   } catch (error) {
     log.error('Error in cost-optimized lead enrichment', {
-      error: error instanceof Error ? error.message : String(error)
+      error: error instanceof Error ? error.message : String(error),
     });
-    
+
     // Get final system status for debugging
     const status = enricher.getSystemStatus();
     log.info('Final system status', status);
-    
+
     throw error;
   } finally {
     // Clean up
@@ -508,6 +547,6 @@ export function createCustomCostConfig(
     enableDynamicProxySelection: true,
     enableCacheOptimization: true,
     enableBatchProcessing: true,
-    enablePredictiveScaling: isProduction
+    enablePredictiveScaling: isProduction,
   };
 }

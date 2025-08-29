@@ -3,7 +3,10 @@
  * Main integration layer for comprehensive cost optimization
  */
 
-import { log } from '@apify/log';
+import { Log } from '@apify/log';
+import EventEmitter from 'events';
+
+const log = new Log();
 import { RealTimeCostTracker } from './real-time-tracker';
 import { BudgetProtectionSystem } from './budget-protection';
 import { CostOptimizationAlgorithms } from './optimization-algorithms';
@@ -16,10 +19,10 @@ import {
   BudgetAlert,
   RealTimeCostMetrics,
   CostOptimization,
-  OptimizationRecommendation
+  OptimizationRecommendation,
 } from './interfaces';
 
-export class CostOptimizationSystem {
+export class CostOptimizationSystem extends EventEmitter {
   private config: CostOptimizationConfig;
   private monitoringConfig: MonitoringConfiguration;
   private realTimeTracker: RealTimeCostTracker;
@@ -32,15 +35,20 @@ export class CostOptimizationSystem {
     config: CostOptimizationConfig,
     monitoringConfig: MonitoringConfiguration
   ) {
+    super();
     this.config = config;
     this.monitoringConfig = monitoringConfig;
 
     // Initialize all subsystems
     this.realTimeTracker = new RealTimeCostTracker(config);
-    this.budgetProtection = new BudgetProtectionSystem(config, this.realTimeTracker);
+    this.budgetProtection = new BudgetProtectionSystem(
+      config,
+      this.realTimeTracker
+    );
     this.optimizationAlgorithms = new CostOptimizationAlgorithms(config);
     this.monitoringDashboard = new CostMonitoringDashboard(
       monitoringConfig,
+      config,
       this.realTimeTracker,
       this.budgetProtection,
       this.optimizationAlgorithms
@@ -48,50 +56,56 @@ export class CostOptimizationSystem {
 
     this.setupSystemIntegration();
 
-    log.info('CostOptimizationSystem: Initialized complete cost optimization system', {
-      maxBudget: this.config.maxBudget,
-      realTimeTracking: true,
-      budgetProtection: true,
-      optimizationAlgorithms: true,
-      monitoringDashboard: true
-    });
+    log.info(
+      'CostOptimizationSystem: Initialized complete cost optimization system',
+      {
+        maxBudget: this.config.maxBudget,
+        realTimeTracking: true,
+        budgetProtection: true,
+        optimizationAlgorithms: true,
+        monitoringDashboard: true,
+      }
+    );
   }
 
   private setupSystemIntegration(): void {
     // Integrate budget protection with optimization algorithms
-    this.budgetProtection.on('rateLimitRequired', (params) => {
+    this.budgetProtection.on('rateLimitRequired', params => {
       log.info('CostOptimizationSystem: Rate limit requested', params);
       // Emit event for external rate limiting implementation
-      this.emit('rateLimitRequired', params);
+      super.emit('rateLimitRequired', params);
     });
 
-    this.budgetProtection.on('proxyStrategyChange', (params) => {
-      log.info('CostOptimizationSystem: Proxy strategy change requested', params);
+    this.budgetProtection.on('proxyStrategyChange', params => {
+      log.info(
+        'CostOptimizationSystem: Proxy strategy change requested',
+        params
+      );
       // Emit event for external proxy strategy implementation
-      this.emit('proxyStrategyChange', params);
+      super.emit('proxyStrategyChange', params);
     });
 
-    this.budgetProtection.on('emergencyStop', (params) => {
+    this.budgetProtection.on('emergencyStop', params => {
       log.error('CostOptimizationSystem: Emergency stop requested', params);
       // Emit critical event for external emergency stop implementation
-      this.emit('emergencyStop', params);
+      super.emit('emergencyStop', params);
     });
 
-    this.budgetProtection.on('cacheOptimization', (params) => {
+    this.budgetProtection.on('cacheOptimization', params => {
       log.info('CostOptimizationSystem: Cache optimization requested', params);
       // Emit event for external cache optimization implementation
-      this.emit('cacheOptimization', params);
+      super.emit('cacheOptimization', params);
     });
 
     // Integrate dashboard with other systems for real-time updates
-    this.monitoringDashboard.on('dashboardUpdate', (data) => {
+    this.monitoringDashboard.on('dashboardUpdate', data => {
       // Emit dashboard updates for external consumers
-      this.emit('dashboardUpdate', data);
+      super.emit('dashboardUpdate', data);
     });
 
-    this.monitoringDashboard.on('budgetAlert', (alert) => {
+    this.monitoringDashboard.on('budgetAlert', alert => {
       // Forward budget alerts
-      this.emit('budgetAlert', alert);
+      super.emit('budgetAlert', alert);
     });
   }
 
@@ -100,7 +114,7 @@ export class CostOptimizationSystem {
    */
   public start(): void {
     if (this.isActive) {
-      log.warn('CostOptimizationSystem: Already active');
+      log.warning('CostOptimizationSystem: Already active');
       return;
     }
 
@@ -156,11 +170,12 @@ export class CostOptimizationSystem {
         timestamp: new Date(),
         successRate: success ? 1 : 0,
         avgResponseTime: responseTime,
-        costPerRequest: proxyType === 'datacenter' 
-          ? this.config.datacenterCostPerRequest 
-          : this.config.residentialCostPerRequest,
+        costPerRequest:
+          proxyType === 'datacenter'
+            ? this.config.datacenterCostPerRequest
+            : this.config.residentialCostPerRequest,
         detectionRate: success ? 0 : 1,
-        reliabilityScore: success ? 1 : 0
+        reliabilityScore: success ? 1 : 0,
       });
     }
   }
@@ -214,7 +229,7 @@ export class CostOptimizationSystem {
   } {
     const metrics = this.realTimeTracker.getCurrentMetrics();
     const historicalData = this.optimizationAlgorithms.getHistoricalData();
-    
+
     const context = {
       currentMetrics: metrics,
       historicalData,
@@ -223,20 +238,20 @@ export class CostOptimizationSystem {
           preferredProxyType: 'adaptive' as const,
           maxRequestRate: 60,
           reliabilityThreshold: 0.8,
-          costSensitivity: 0.7
+          costSensitivity: 0.7,
         },
         yelp: {
           preferredProxyType: 'adaptive' as const,
           maxRequestRate: 40,
           reliabilityThreshold: 0.75,
-          costSensitivity: 0.6
-        }
+          costSensitivity: 0.6,
+        },
       },
       timeConstraints: {
         remainingBudgetTime: this.getRemainingBudgetTime(),
         targetCompletionTime: this.getRemainingBudgetTime() * 1.2,
-        urgency
-      }
+        urgency,
+      },
     };
 
     return this.optimizationAlgorithms.selectOptimalProxy(platform, context);
@@ -248,7 +263,7 @@ export class CostOptimizationSystem {
   public getOptimizationRecommendations(): OptimizationRecommendation[] {
     const metrics = this.realTimeTracker.getCurrentMetrics();
     const historicalData = this.optimizationAlgorithms.getHistoricalData();
-    
+
     const context = {
       currentMetrics: metrics,
       historicalData,
@@ -257,23 +272,25 @@ export class CostOptimizationSystem {
           preferredProxyType: 'adaptive' as const,
           maxRequestRate: 60,
           reliabilityThreshold: 0.8,
-          costSensitivity: 0.7
+          costSensitivity: 0.7,
         },
         yelp: {
           preferredProxyType: 'adaptive' as const,
           maxRequestRate: 40,
           reliabilityThreshold: 0.75,
-          costSensitivity: 0.6
-        }
+          costSensitivity: 0.6,
+        },
       },
       timeConstraints: {
         remainingBudgetTime: this.getRemainingBudgetTime(),
         targetCompletionTime: this.getRemainingBudgetTime() * 1.2,
-        urgency: this.calculateUrgency()
-      }
+        urgency: this.calculateUrgency(),
+      },
     };
 
-    return this.optimizationAlgorithms.generateOptimizationRecommendations(context);
+    return this.optimizationAlgorithms.generateOptimizationRecommendations(
+      context
+    );
   }
 
   /**
@@ -300,9 +317,10 @@ export class CostOptimizationSystem {
   /**
    * Generate comprehensive cost report
    */
-  public async generateCostReport(
-    period: { start: Date; end: Date }
-  ): Promise<CostOptimizationReport> {
+  public async generateCostReport(period: {
+    start: Date;
+    end: Date;
+  }): Promise<CostOptimizationReport> {
     return this.monitoringDashboard.generateCostReport(period);
   }
 
@@ -335,7 +353,7 @@ export class CostOptimizationSystem {
   public getRemainingBudgetTime(): number {
     const metrics = this.realTimeTracker.getCurrentMetrics();
     if (metrics.costVelocity <= 0) return Infinity;
-    
+
     const remainingBudget = this.getRemainingBudget();
     return remainingBudget / metrics.costVelocity;
   }
@@ -355,26 +373,26 @@ export class CostOptimizationSystem {
     actionType: 'rate_limit' | 'proxy_switch' | 'cache_optimize'
   ): Promise<void> {
     const metrics = this.realTimeTracker.getCurrentMetrics();
-    
+
     switch (actionType) {
       case 'rate_limit':
-        this.emit('rateLimitRequired', {
+        super.emit('rateLimitRequired', {
           newLimit: this.config.costOptimizedRateLimit,
-          reason: 'Manual budget protection trigger'
+          reason: 'Manual budget protection trigger',
         });
         break;
-        
+
       case 'proxy_switch':
-        this.emit('proxyStrategyChange', {
+        super.emit('proxyStrategyChange', {
           forceDatacenter: true,
-          reason: 'Manual budget protection trigger'
+          reason: 'Manual budget protection trigger',
         });
         break;
-        
+
       case 'cache_optimize':
-        this.emit('cacheOptimization', {
+        super.emit('cacheOptimization', {
           aggressiveMode: true,
-          reason: 'Manual budget protection trigger'
+          reason: 'Manual budget protection trigger',
         });
         break;
     }
@@ -382,7 +400,7 @@ export class CostOptimizationSystem {
     log.info('CostOptimizationSystem: Manual budget protection triggered', {
       actionType,
       currentCost: metrics.currentTotalCost,
-      budgetUtilization: `${this.getBudgetUtilization().toFixed(2)}%`
+      budgetUtilization: `${this.getBudgetUtilization().toFixed(2)}%`,
     });
   }
 
@@ -392,7 +410,7 @@ export class CostOptimizationSystem {
   public reset(): void {
     this.realTimeTracker.reset();
     this.budgetProtection.resetEmergencyMode();
-    
+
     log.info('CostOptimizationSystem: Complete system reset');
   }
 
@@ -416,7 +434,9 @@ export class CostOptimizationSystem {
 
     log.info('CostOptimizationSystem: Configuration updated', {
       costConfigChanges: costConfig ? Object.keys(costConfig) : [],
-      monitoringConfigChanges: monitoringConfig ? Object.keys(monitoringConfig) : []
+      monitoringConfigChanges: monitoringConfig
+        ? Object.keys(monitoringConfig)
+        : [],
     });
   }
 
@@ -445,23 +465,20 @@ export class CostOptimizationSystem {
       budgetUtilization: this.getBudgetUtilization(),
       remainingBudget: this.getRemainingBudget(),
       costVelocity: metrics.costVelocity,
-      activeAlerts: recentAlerts.length
+      activeAlerts: recentAlerts.length,
     };
   }
 
   private calculateUrgency(): 'low' | 'medium' | 'high' | 'critical' {
     const remainingTime = this.getRemainingBudgetTime();
-    
+
     if (remainingTime < 30) return 'critical';
     if (remainingTime < 60) return 'high';
     if (remainingTime < 120) return 'medium';
     return 'low';
   }
 
-  private emit(event: string, data: any): void {
-    // This would emit events to external consumers
-    log.debug('CostOptimizationSystem: Event emitted', { event, data });
-  }
+  // Remove this method as it's inherited from EventEmitter
 
   /**
    * Clean up and destroy the system
@@ -474,12 +491,14 @@ export class CostOptimizationSystem {
     this.budgetProtection.destroy();
     this.monitoringDashboard.destroy();
 
-    log.info('CostOptimizationSystem: Complete system destroyed and cleaned up');
+    log.info(
+      'CostOptimizationSystem: Complete system destroyed and cleaned up'
+    );
   }
 }
 
 // Export all interfaces and classes
-export * from './interfaces';
+export type * from './interfaces';
 export * from './real-time-tracker';
 export * from './budget-protection';
 export * from './optimization-algorithms';
@@ -503,7 +522,7 @@ export const DEFAULT_COST_OPTIMIZATION_CONFIG: CostOptimizationConfig = {
   enableDynamicProxySelection: true,
   enableCacheOptimization: true,
   enableBatchProcessing: true,
-  enablePredictiveScaling: true
+  enablePredictiveScaling: true,
 };
 
 export const DEFAULT_MONITORING_CONFIG: MonitoringConfiguration = {
@@ -513,7 +532,7 @@ export const DEFAULT_MONITORING_CONFIG: MonitoringConfiguration = {
   costAlertThresholds: {
     warning: 0.8,
     critical: 0.95,
-    emergency: 0.98
+    emergency: 0.98,
   },
   notifications: {
     // email: ['admin@example.com'],
@@ -522,5 +541,5 @@ export const DEFAULT_MONITORING_CONFIG: MonitoringConfiguration = {
   metricsRetentionDays: 30,
   detailedLogsRetentionDays: 7,
   enableDataExport: true,
-  exportFormats: ['json', 'csv']
+  exportFormats: ['json', 'csv'],
 };

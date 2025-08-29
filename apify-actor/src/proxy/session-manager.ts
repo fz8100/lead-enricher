@@ -3,7 +3,9 @@
  * Manages scraping sessions with intelligent rotation and cookie persistence
  */
 
-import { log } from '@apify/log';
+import { Log } from '@apify/log';
+
+const log = new Log();
 import { ScrapingSession } from '../types/actor.types';
 import * as crypto from 'crypto';
 
@@ -62,7 +64,7 @@ export class SessionManager {
       cookieExpiryTime: 24 * 60 * 60 * 1000, // 24 hours default
       rotationStrategy: 'hybrid',
       maxRequestsPerSession: 100,
-      ...config
+      ...config,
     };
 
     this.initializeUserAgents();
@@ -72,7 +74,7 @@ export class SessionManager {
       maxSessions: this.config.maxSessions,
       sessionDuration: this.config.sessionDuration / 1000 / 60, // minutes
       cookiePersistence: this.config.enableCookiePersistence,
-      rotationStrategy: this.config.rotationStrategy
+      rotationStrategy: this.config.rotationStrategy,
     });
   }
 
@@ -85,19 +87,19 @@ export class SessionManager {
       'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
       'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/119.0.0.0 Safari/537.36',
       'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/118.0.0.0 Safari/537.36',
-      
+
       // Firefox on Windows
       'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:120.0) Gecko/20100101 Firefox/120.0',
       'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:119.0) Gecko/20100101 Firefox/119.0',
-      
+
       // Chrome on macOS
       'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
       'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/119.0.0.0 Safari/537.36',
-      
+
       // Safari on macOS
       'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.1 Safari/605.1.15',
       'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.6 Safari/605.1.15',
-      
+
       // Edge on Windows
       'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36 Edg/120.0.0.0',
     ];
@@ -106,9 +108,12 @@ export class SessionManager {
   /**
    * Get or create session for platform
    */
-  public async getSession(platform: 'google' | 'yelp', forceNew = false): Promise<ScrapingSession> {
+  public async getSession(
+    platform: 'google' | 'yelp',
+    forceNew = false
+  ): Promise<ScrapingSession> {
     const existingSessionId = this.platformSessions.get(platform);
-    
+
     if (!forceNew && existingSessionId) {
       const existingSession = this.sessions.get(existingSessionId);
       if (existingSession && this.isSessionValid(existingSession)) {
@@ -131,10 +136,12 @@ export class SessionManager {
   /**
    * Create a new scraping session
    */
-  private async createSession(platform: 'google' | 'yelp'): Promise<ScrapingSession> {
+  private async createSession(
+    platform: 'google' | 'yelp'
+  ): Promise<ScrapingSession> {
     // Clean up old sessions if we've reached the limit
     await this.cleanupExpiredSessions();
-    
+
     if (this.sessions.size >= this.config.maxSessions) {
       await this.rotateOldestSession();
     }
@@ -152,7 +159,7 @@ export class SessionManager {
       requestCount: 0,
       successRate: 1.0,
       lastActivity: new Date().toISOString(),
-      status: 'active'
+      status: 'active',
     };
 
     this.sessions.set(sessionId, session);
@@ -167,7 +174,7 @@ export class SessionManager {
       sessionId,
       platform,
       userAgent: this.maskUserAgent(userAgent),
-      proxyUrl: this.maskProxyUrl(proxyUrl)
+      proxyUrl: this.maskProxyUrl(proxyUrl),
     });
 
     return session;
@@ -201,7 +208,7 @@ export class SessionManager {
   private isSessionValid(session: ScrapingSession): boolean {
     const now = Date.now();
     const sessionAge = now - new Date(session.lastActivity).getTime();
-    
+
     // Check expiration
     if (sessionAge > this.config.sessionDuration) {
       return false;
@@ -213,7 +220,10 @@ export class SessionManager {
     }
 
     // Check request count limits
-    if (this.config.maxRequestsPerSession && session.requestCount >= this.config.maxRequestsPerSession) {
+    if (
+      this.config.maxRequestsPerSession &&
+      session.requestCount >= this.config.maxRequestsPerSession
+    ) {
       return false;
     }
 
@@ -228,28 +238,35 @@ export class SessionManager {
   /**
    * Update session after request
    */
-  public updateSession(sessionId: string, success: boolean, responseTime?: number): void {
+  public updateSession(
+    sessionId: string,
+    success: boolean,
+    responseTime?: number
+  ): void {
     const session = this.sessions.get(sessionId);
     if (!session) {
-      log.warn('SessionManager: Attempted to update non-existent session', { sessionId });
+      log.warning('SessionManager: Attempted to update non-existent session', {
+        sessionId,
+      });
       return;
     }
 
     session.requestCount++;
     session.lastActivity = new Date().toISOString();
-    
+
     // Update success rate using exponential moving average
     const alpha = 0.1; // Smoothing factor
-    session.successRate = alpha * (success ? 1 : 0) + (1 - alpha) * session.successRate;
+    session.successRate =
+      alpha * (success ? 1 : 0) + (1 - alpha) * session.successRate;
 
     // Mark session as cooling down if success rate is too low
     if (session.successRate < 0.3 && session.requestCount > 10) {
       session.status = 'cooling_down';
-      
-      log.warn('SessionManager: Session marked for cooling down', {
+
+      log.warning('SessionManager: Session marked for cooling down', {
         sessionId,
         successRate: session.successRate,
-        requestCount: session.requestCount
+        requestCount: session.requestCount,
       });
 
       // Schedule session rotation
@@ -260,14 +277,18 @@ export class SessionManager {
       sessionId,
       requestCount: session.requestCount,
       successRate: session.successRate.toFixed(2),
-      status: session.status
+      status: session.status,
     });
   }
 
   /**
    * Add cookies to session
    */
-  public async addCookies(sessionId: string, cookies: CookieData[], domain?: string): Promise<void> {
+  public async addCookies(
+    sessionId: string,
+    cookies: CookieData[],
+    domain?: string
+  ): Promise<void> {
     if (!this.config.enableCookiePersistence) {
       return;
     }
@@ -285,7 +306,7 @@ export class SessionManager {
       const existingIndex = updatedCookies.findIndex(
         c => c.name === cookie.name && c.domain === cookie.domain
       );
-      
+
       if (existingIndex >= 0) {
         updatedCookies[existingIndex] = cookie;
       } else {
@@ -299,7 +320,7 @@ export class SessionManager {
       sessionId,
       cookieCount: cookies.length,
       totalCookies: updatedCookies.length,
-      domain
+      domain,
     });
   }
 
@@ -312,13 +333,15 @@ export class SessionManager {
     }
 
     const cookies = this.cookieStore.get(sessionId) || [];
-    
+
     if (!domain) {
       return cookies.filter(cookie => !this.isCookieExpired(cookie));
     }
 
-    return cookies.filter(cookie => 
-      this.isDomainMatch(cookie.domain, domain) && !this.isCookieExpired(cookie)
+    return cookies.filter(
+      cookie =>
+        this.isDomainMatch(cookie.domain, domain) &&
+        !this.isCookieExpired(cookie)
     );
   }
 
@@ -363,7 +386,7 @@ export class SessionManager {
     const session = this.sessions.get(sessionId);
     if (session) {
       session.status = 'expired';
-      
+
       // Remove from platform mapping
       for (const [platform, sId] of this.platformSessions.entries()) {
         if (sId === sessionId) {
@@ -380,7 +403,7 @@ export class SessionManager {
         sessionId,
         platform: session.platform,
         finalRequestCount: session.requestCount,
-        finalSuccessRate: session.successRate.toFixed(2)
+        finalSuccessRate: session.successRate.toFixed(2),
       });
     }
   }
@@ -390,7 +413,7 @@ export class SessionManager {
    */
   public async rotateAllSessions(): Promise<void> {
     const sessionIds = Array.from(this.sessions.keys());
-    
+
     for (const sessionId of sessionIds) {
       this.invalidateSession(sessionId);
     }
@@ -400,7 +423,7 @@ export class SessionManager {
 
     log.info('SessionManager: All sessions rotated', {
       rotatedCount: sessionIds.length,
-      totalRotations: this.sessionRotationCount
+      totalRotations: this.sessionRotationCount,
     });
   }
 
@@ -442,7 +465,7 @@ export class SessionManager {
 
     if (expiredSessions.length > 0) {
       log.debug('SessionManager: Cleaned up expired sessions', {
-        cleanedCount: expiredSessions.length
+        cleanedCount: expiredSessions.length,
       });
     }
   }
@@ -452,7 +475,7 @@ export class SessionManager {
    */
   private startCleanupScheduler(): void {
     const cleanupInterval = Math.min(this.config.sessionDuration / 4, 300000); // Max 5 minutes
-    
+
     this.cleanupInterval = setInterval(async () => {
       await this.cleanupExpiredSessions();
       this.cleanupExpiredCookies();
@@ -470,9 +493,11 @@ export class SessionManager {
     let totalRemoved = 0;
 
     for (const [sessionId, cookies] of this.cookieStore.entries()) {
-      const validCookies = cookies.filter(cookie => !this.isCookieExpired(cookie));
+      const validCookies = cookies.filter(
+        cookie => !this.isCookieExpired(cookie)
+      );
       const removedCount = cookies.length - validCookies.length;
-      
+
       if (removedCount > 0) {
         this.cookieStore.set(sessionId, validCookies);
         totalRemoved += removedCount;
@@ -481,7 +506,7 @@ export class SessionManager {
 
     if (totalRemoved > 0) {
       log.debug('SessionManager: Cleaned up expired cookies', {
-        removedCount: totalRemoved
+        removedCount: totalRemoved,
       });
     }
   }
@@ -496,16 +521,20 @@ export class SessionManager {
     const expiredSessions = sessions.filter(s => s.status === 'expired');
 
     const totalRequests = sessions.reduce((sum, s) => sum + s.requestCount, 0);
-    const avgRequestsPerSession = sessions.length > 0 ? totalRequests / sessions.length : 0;
+    const avgRequestsPerSession =
+      sessions.length > 0 ? totalRequests / sessions.length : 0;
 
     const totalDuration = sessions.reduce((sum, s) => {
       const duration = Date.now() - new Date(s.lastActivity).getTime();
       return sum + duration;
     }, 0);
-    const avgSessionDuration = sessions.length > 0 ? totalDuration / sessions.length : 0;
+    const avgSessionDuration =
+      sessions.length > 0 ? totalDuration / sessions.length : 0;
 
-    const totalCookies = Array.from(this.cookieStore.values())
-      .reduce((sum, cookies) => sum + cookies.length, 0);
+    const totalCookies = Array.from(this.cookieStore.values()).reduce(
+      (sum, cookies) => sum + cookies.length,
+      0
+    );
 
     // Get current session info
     let currentSessionInfo = null;
@@ -519,7 +548,7 @@ export class SessionManager {
         successRate: currentSession.successRate,
         userAgent: this.maskUserAgent(currentSession.userAgent),
         createdAt: currentSession.lastActivity, // Using lastActivity as creation time
-        lastActivity: currentSession.lastActivity
+        lastActivity: currentSession.lastActivity,
       };
     }
 
@@ -532,7 +561,7 @@ export class SessionManager {
       avgSessionDuration: avgSessionDuration / 1000, // Convert to seconds
       cookiesPersisted: totalCookies,
       sessionRotations: this.sessionRotationCount,
-      currentSessionInfo
+      currentSessionInfo,
     };
   }
 
@@ -561,7 +590,9 @@ export class SessionManager {
    * Get all active sessions
    */
   public getActiveSessions(): ScrapingSession[] {
-    return Array.from(this.sessions.values()).filter(s => s.status === 'active');
+    return Array.from(this.sessions.values()).filter(
+      s => s.status === 'active'
+    );
   }
 
   /**
@@ -575,7 +606,7 @@ export class SessionManager {
     return {
       sessions: Array.from(this.sessions.values()),
       cookies: Object.fromEntries(this.cookieStore.entries()),
-      platformMappings: Object.fromEntries(this.platformSessions.entries())
+      platformMappings: Object.fromEntries(this.platformSessions.entries()),
     };
   }
 
@@ -616,7 +647,7 @@ export class SessionManager {
     log.info('SessionManager: Session data imported', {
       importedSessions: this.sessions.size,
       importedCookies: this.cookieStore.size,
-      importedMappings: this.platformSessions.size
+      importedMappings: this.platformSessions.size,
     });
   }
 

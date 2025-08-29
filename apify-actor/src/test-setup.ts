@@ -3,7 +3,7 @@
  * Global test configuration and utilities
  */
 
-import { jest } from '@jest/globals';
+import { jest, beforeAll, afterAll, expect } from '@jest/globals';
 
 // Set up global test environment
 beforeAll(() => {
@@ -11,7 +11,7 @@ beforeAll(() => {
   process.env.NODE_ENV = 'test';
   process.env.APIFY_LOCAL_STORAGE_DIR = './test-storage';
   process.env.APIFY_TOKEN = 'test-token';
-  
+
   // Mock console methods in tests to reduce noise
   jest.spyOn(console, 'log').mockImplementation(() => {});
   jest.spyOn(console, 'info').mockImplementation(() => {});
@@ -37,7 +37,7 @@ declare global {
 // Custom matchers
 expect.extend({
   toBeValidBusinessData(received) {
-    const pass = 
+    const pass =
       received &&
       typeof received === 'object' &&
       typeof received.name === 'string' &&
@@ -45,36 +45,38 @@ expect.extend({
 
     if (pass) {
       return {
-        message: () => `expected ${JSON.stringify(received)} not to be valid business data`,
+        message: () =>
+          `expected ${JSON.stringify(received)} not to be valid business data`,
         pass: true,
       };
     } else {
       return {
-        message: () => `expected ${JSON.stringify(received)} to be valid business data`,
+        message: () =>
+          `expected ${JSON.stringify(received)} to be valid business data`,
         pass: false,
       };
     }
   },
 
   toHaveValidMatchFactors(received) {
-    const pass = 
+    const pass =
       received &&
       typeof received === 'object' &&
-      (
-        received.nameMatch ||
+      (received.nameMatch ||
         received.phoneMatch ||
         received.addressMatch ||
-        received.websiteMatch
-      );
+        received.websiteMatch);
 
     if (pass) {
       return {
-        message: () => `expected ${JSON.stringify(received)} not to have valid match factors`,
+        message: () =>
+          `expected ${JSON.stringify(received)} not to have valid match factors`,
         pass: true,
       };
     } else {
       return {
-        message: () => `expected ${JSON.stringify(received)} to have valid match factors`,
+        message: () =>
+          `expected ${JSON.stringify(received)} to have valid match factors`,
         pass: false,
       };
     }

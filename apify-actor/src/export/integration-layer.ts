@@ -4,14 +4,14 @@
  */
 
 import { Actor } from 'apify';
-import { 
-  ActorOutput, 
-  EnrichmentResult, 
+import {
+  ActorOutput,
+  EnrichmentResult,
   ExportConfiguration,
   BackendJobUpdate,
   BackendApiConfig,
   ExportRequest,
-  ExportResponse
+  ExportResponse,
 } from '../types/actor.types';
 import { DatasetManager } from './dataset-manager';
 import { ExportFormatter } from './export-formatter';
@@ -43,15 +43,15 @@ export class IntegrationLayer {
     try {
       logger.info('Initializing integration layer', {
         backendUrl: this.backendConfig.baseUrl,
-        timeout: this.backendConfig.timeout
+        timeout: this.backendConfig.timeout,
       });
 
       await this.datasetManager.initialize();
-      
+
       logger.info('Integration layer initialized successfully');
     } catch (error) {
       logger.error('Failed to initialize integration layer', {
-        error: error instanceof Error ? error.message : 'Unknown error'
+        error: error instanceof Error ? error.message : 'Unknown error',
       });
       throw error;
     }
@@ -69,47 +69,51 @@ export class IntegrationLayer {
     exportFiles?: ExportResponse[];
   }> {
     const startTime = Date.now();
-    
+
     try {
       logger.info('Processing enrichment results', {
         resultCount: results.length,
         jobId,
-        timestamp: new Date().toISOString()
+        timestamp: new Date().toISOString(),
       });
 
       // Store results in Apify dataset
-      const datasetStats = await this.datasetManager.storeEnrichmentResults(results);
-      
+      const datasetStats =
+        await this.datasetManager.storeEnrichmentResults(results);
+
       // Prepare backend update
-      const backendUpdate = this.prepareBackendUpdate(results, jobId, datasetStats);
-      
+      const backendUpdate = this.prepareBackendUpdate(
+        results,
+        jobId,
+        datasetStats
+      );
+
       // Send update to backend
       const backendSyncStatus = await this.syncWithBackend(backendUpdate);
-      
+
       // Generate default export files if configured
       const exportFiles = await this.generateDefaultExports(results);
 
       const processingTime = Date.now() - startTime;
-      
+
       logger.info('Enrichment results processing completed', {
         datasetStats,
         backendSyncStatus,
         exportFileCount: exportFiles.length,
-        processingTime
+        processingTime,
       });
 
       return {
         datasetStats,
         backendSyncStatus,
-        exportFiles
+        exportFiles,
       };
-
     } catch (error) {
       logger.error('Failed to process enrichment results', {
         error: error instanceof Error ? error.message : 'Unknown error',
         resultCount: results.length,
         jobId,
-        processingTime: Date.now() - startTime
+        processingTime: Date.now() - startTime,
       });
       throw error;
     }
@@ -118,32 +122,40 @@ export class IntegrationLayer {
   /**
    * Handle export request from backend/frontend
    */
-  public async handleExportRequest(request: ExportRequest): Promise<ExportResponse> {
+  public async handleExportRequest(
+    request: ExportRequest
+  ): Promise<ExportResponse> {
     try {
       logger.info('Processing export request', {
         jobId: request.jobId,
         format: request.format,
-        filters: request.filterOptions
+        filters: request.filterOptions,
       });
 
       // Get results from dataset (in real implementation, might query by jobId)
       const allResults = await this.getResultsFromDataset(request.jobId);
-      
+
       // Apply filters
-      const filteredResults = this.applyFilters(allResults, request.filterOptions);
-      
+      const filteredResults = this.applyFilters(
+        allResults,
+        request.filterOptions
+      );
+
       // Create export configuration
       const exportConfig: ExportConfiguration = {
         includeOriginalData: request.includeOriginalData,
         includeEnrichmentData: request.includeEnrichmentData,
         includeMetadata: request.includeMetadata,
         format: request.format,
-        ...(request.customColumns && { columnOrder: request.customColumns })
+        ...(request.customColumns && { columnOrder: request.customColumns }),
       };
 
       // Generate export
-      const exportResult = await this.exportFormatter.exportData(filteredResults, exportConfig);
-      
+      const exportResult = await this.exportFormatter.exportData(
+        filteredResults,
+        exportConfig
+      );
+
       // Generate file and get download URL
       const fileResult = await this.fileGenerator.generateFile(
         exportResult.content,
@@ -158,16 +170,15 @@ export class IntegrationLayer {
         fileSize: exportResult.size,
         recordCount: exportResult.recordCount,
         format: exportResult.format,
-        expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString() // 24 hours
+        expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(), // 24 hours
       };
 
       logger.info('Export request completed', response);
       return response;
-
     } catch (error) {
       logger.error('Export request failed', {
         request,
-        error: error instanceof Error ? error.message : 'Unknown error'
+        error: error instanceof Error ? error.message : 'Unknown error',
       });
 
       return {
@@ -177,7 +188,7 @@ export class IntegrationLayer {
         recordCount: 0,
         format: request.format,
         expiresAt: new Date().toISOString(),
-        error: error instanceof Error ? error.message : 'Unknown error'
+        error: error instanceof Error ? error.message : 'Unknown error',
       };
     }
   }
@@ -202,23 +213,22 @@ export class IntegrationLayer {
           total,
           successCount,
           failureCount,
-          currentStage
-        }
+          currentStage,
+        },
       };
 
       await this.sendToBackend('/api/jobs/progress', update);
-      
+
       logger.debug('Progress update sent to backend', {
         jobId,
         processed,
         total,
-        currentStage
+        currentStage,
       });
-
     } catch (error) {
       logger.warn('Failed to send progress update to backend', {
         jobId,
-        error: error instanceof Error ? error.message : 'Unknown error'
+        error: error instanceof Error ? error.message : 'Unknown error',
       });
       // Don't throw - progress updates are non-critical
     }
@@ -242,15 +252,15 @@ export class IntegrationLayer {
           total: results.length,
           successCount: results.filter(r => r.success).length,
           failureCount: results.filter(r => !r.success).length,
-          currentStage: 'complete'
-        }
+          currentStage: 'complete',
+        },
       };
 
       if (success) {
         const stats = this.exportFormatter.calculateStatistics(
           results.map(r => this.convertToActorOutput(r))
         );
-        
+
         update.results = {
           totalRecords: stats.totalRecords,
           enrichedRecords: stats.enrichedRecords,
@@ -258,25 +268,27 @@ export class IntegrationLayer {
           platformStats: {
             googleMatches: stats.googleMatches,
             yelpMatches: stats.yelpMatches,
-            multiPlatformMatches: stats.multiPlatformMatches
-          }
+            multiPlatformMatches: stats.multiPlatformMatches,
+          },
         };
       } else {
         update.error = error;
       }
 
       await this.sendToBackend('/api/jobs/complete', update);
-      
+
       logger.info('Job completion notification sent to backend', {
         jobId,
         success,
-        recordCount: results.length
+        recordCount: results.length,
       });
-
     } catch (backendError) {
       logger.error('Failed to notify backend of job completion', {
         jobId,
-        error: backendError instanceof Error ? backendError.message : 'Unknown error'
+        error:
+          backendError instanceof Error
+            ? backendError.message
+            : 'Unknown error',
       });
       // Don't throw - this is a notification, not critical to actor success
     }
@@ -292,34 +304,38 @@ export class IntegrationLayer {
     datasetId?: string;
     keyValueStoreId?: string;
   }> {
-    const input = await Actor.getInput() || {};
-    const runInfo = await Actor.getApifyClient().run(Actor.getEnv().actorRunId || '').get();
-    
+    const input = (await Actor.getInput()) || {};
+    const runInfo = await Actor.apifyClient
+      .run(Actor.getEnv().actorRunId || '')
+      .get();
+
     return {
       runId: Actor.getEnv().actorRunId || '',
-      startedAt: runInfo.startedAt || new Date().toISOString(),
+      startedAt: runInfo.startedAt ? (runInfo.startedAt instanceof Date ? runInfo.startedAt.toISOString() : runInfo.startedAt) : new Date().toISOString(),
       status: runInfo.status || 'RUNNING',
       datasetId: this.datasetManager.getStats().datasetId,
-      keyValueStoreId: Actor.getEnv().defaultKeyValueStoreId
+      keyValueStoreId: Actor.getEnv().defaultKeyValueStoreId,
     };
   }
 
   /**
    * Store actor metadata for backend integration
    */
-  public async storeActorMetadata(metadata: Record<string, any>): Promise<void> {
+  public async storeActorMetadata(
+    metadata: Record<string, any>
+  ): Promise<void> {
     try {
       const keyValueStore = await Actor.openKeyValueStore();
       await keyValueStore.setValue('actor-metadata', {
         ...metadata,
         timestamp: new Date().toISOString(),
-        actorVersion: process.env.ACTOR_VERSION || '1.0.0'
+        actorVersion: process.env.ACTOR_VERSION || '1.0.0',
       });
 
       logger.debug('Actor metadata stored', { metadata });
     } catch (error) {
       logger.warn('Failed to store actor metadata', {
-        error: error instanceof Error ? error.message : 'Unknown error'
+        error: error instanceof Error ? error.message : 'Unknown error',
       });
     }
   }
@@ -334,7 +350,7 @@ export class IntegrationLayer {
   ): BackendJobUpdate {
     const successCount = results.filter(r => r.success).length;
     const failureCount = results.length - successCount;
-    
+
     const stats = this.exportFormatter.calculateStatistics(
       results.map(r => this.convertToActorOutput(r))
     );
@@ -347,7 +363,7 @@ export class IntegrationLayer {
         total: results.length,
         successCount,
         failureCount,
-        currentStage: 'complete'
+        currentStage: 'complete',
       },
       results: {
         totalRecords: stats.totalRecords,
@@ -356,16 +372,18 @@ export class IntegrationLayer {
         platformStats: {
           googleMatches: stats.googleMatches,
           yelpMatches: stats.yelpMatches,
-          multiPlatformMatches: stats.multiPlatformMatches
-        }
-      }
+          multiPlatformMatches: stats.multiPlatformMatches,
+        },
+      },
     };
   }
 
   /**
    * Sync results with backend API
    */
-  private async syncWithBackend(update: BackendJobUpdate): Promise<'success' | 'partial' | 'failed'> {
+  private async syncWithBackend(
+    update: BackendJobUpdate
+  ): Promise<'success' | 'partial' | 'failed'> {
     let attempts = 0;
     const maxAttempts = this.backendConfig.retryAttempts;
 
@@ -378,7 +396,7 @@ export class IntegrationLayer {
         logger.warn('Backend sync attempt failed', {
           attempt: attempts,
           maxAttempts,
-          error: error instanceof Error ? error.message : 'Unknown error'
+          error: error instanceof Error ? error.message : 'Unknown error',
         });
 
         if (attempts >= maxAttempts) {
@@ -396,11 +414,14 @@ export class IntegrationLayer {
   /**
    * Send HTTP request to backend
    */
-  private async sendToBackend(endpoint: string, data: Record<string, unknown>): Promise<Record<string, unknown>> {
+  private async sendToBackend(
+    endpoint: string,
+    data: Record<string, unknown>
+  ): Promise<Record<string, unknown>> {
     const url = `${this.backendConfig.baseUrl}${endpoint}`;
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',
-      'User-Agent': 'Apify-Actor-Lead-Enricher/1.0.0'
+      'User-Agent': 'Apify-Actor-Lead-Enricher/1.0.0',
     };
 
     if (this.backendConfig.apiKey) {
@@ -408,20 +429,25 @@ export class IntegrationLayer {
     }
 
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), this.backendConfig.timeout);
+    const timeout = setTimeout(
+      () => controller.abort(),
+      this.backendConfig.timeout
+    );
 
     try {
       const response = await fetch(url, {
         method: 'POST',
         headers,
         body: JSON.stringify(data),
-        signal: controller.signal
+        signal: controller.signal,
       });
 
       clearTimeout(timeout);
 
       if (!response.ok) {
-        throw new Error(`Backend API error: ${response.status} ${response.statusText}`);
+        throw new Error(
+          `Backend API error: ${response.status} ${response.statusText}`
+        );
       }
 
       return await response.json();
@@ -434,22 +460,27 @@ export class IntegrationLayer {
   /**
    * Generate default export files
    */
-  private async generateDefaultExports(results: EnrichmentResult[]): Promise<ExportResponse[]> {
+  private async generateDefaultExports(
+    results: EnrichmentResult[]
+  ): Promise<ExportResponse[]> {
     const exports: ExportResponse[] = [];
     const defaultFormats = ['csv', 'json'];
-    
+
     for (const format of defaultFormats) {
       try {
         const config: ExportConfiguration = {
           includeOriginalData: true,
           includeEnrichmentData: true,
           includeMetadata: true,
-          format: format as 'csv' | 'json'
+          format: format as 'csv' | 'json',
         };
 
         const actorOutputs = results.map(r => this.convertToActorOutput(r));
-        const exportResult = await this.exportFormatter.exportData(actorOutputs, config);
-        
+        const exportResult = await this.exportFormatter.exportData(
+          actorOutputs,
+          config
+        );
+
         const fileResult = await this.fileGenerator.generateFile(
           exportResult.content,
           `enrichment-results.${format}`,
@@ -463,13 +494,12 @@ export class IntegrationLayer {
           fileSize: exportResult.size,
           recordCount: exportResult.recordCount,
           format: exportResult.format,
-          expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString()
+          expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
         });
-
       } catch (error) {
         logger.warn('Failed to generate default export', {
           format,
-          error: error instanceof Error ? error.message : 'Unknown error'
+          error: error instanceof Error ? error.message : 'Unknown error',
         });
       }
     }
@@ -483,7 +513,10 @@ export class IntegrationLayer {
   private async getResultsFromDataset(jobId?: number): Promise<ActorOutput[]> {
     // In real implementation, this would query the dataset for specific job results
     // For now, return empty array as placeholder
-    logger.warn('getResultsFromDataset not implemented - returning empty array', { jobId });
+    logger.warn(
+      'getResultsFromDataset not implemented - returning empty array',
+      { jobId }
+    );
     return [];
   }
 
@@ -499,7 +532,10 @@ export class IntegrationLayer {
     return results.filter(result => {
       // Confidence filter
       if (filters.minConfidence !== undefined) {
-        if (!result.overall_confidence_score || result.overall_confidence_score < filters.minConfidence) {
+        if (
+          !result.overall_confidence_score ||
+          result.overall_confidence_score < filters.minConfidence
+        ) {
           return false;
         }
       }
@@ -538,7 +574,7 @@ export class IntegrationLayer {
       ...result,
       // Original fields
       ...result.originalLead,
-      
+
       // Google fields
       google_found: !!google?.success,
       google_business_name: google?.businessData?.name,
@@ -549,7 +585,7 @@ export class IntegrationLayer {
       google_website: google?.businessData?.website,
       google_categories: google?.businessData?.categories?.join(', '),
       google_confidence_score: google?.confidence,
-      
+
       // Yelp fields
       yelp_found: !!yelp?.success,
       yelp_business_name: yelp?.businessData?.name,
@@ -563,7 +599,7 @@ export class IntegrationLayer {
 
       // Processing metadata
       processing_status: result.success ? 'completed' : 'failed',
-      processed_at: result.processedAt
+      processed_at: result.processedAt,
     };
   }
 

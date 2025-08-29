@@ -3,63 +3,17 @@
  * Cross-references Google and Yelp data with consensus scoring and quality assessment
  */
 
-import { Platform, Enrichment, MatchFactors } from '../types/shared.types';
+import {
+  Platform,
+  Enrichment,
+  EnrichmentData,
+  CrossReferenceResult,
+  ConsensusScoring,
+  DataQualityScoring,
+  ConfidenceInterval,
+  BusinessHours,
+} from '../types/shared.types';
 import { logger } from '../utils/logger';
-
-// Multi-source validation interfaces
-export interface CrossReferenceResult {
-  googleData?: EnrichmentData;
-  yelpData?: EnrichmentData;
-  consensus: ConsensusScoring;
-  dataQuality: DataQualityScoring;
-  confidenceInterval: ConfidenceInterval;
-  validationFlags: string[];
-}
-
-export interface EnrichmentData {
-  platform: Platform;
-  businessName: string;
-  rating?: number;
-  reviewCount?: number;
-  phoneNumber?: string;
-  address?: string;
-  website?: string;
-  categories?: string[];
-  businessHours?: Record<string, string>;
-  confidence: number;
-  lastUpdated: Date;
-}
-
-export interface ConsensusScoring {
-  overallConsensus: number;
-  fieldConsensus: {
-    businessName: number;
-    phoneNumber: number;
-    address: number;
-    website: number;
-    categories: number;
-  };
-  conflictFlags: string[];
-  agreementLevel: 'high' | 'medium' | 'low' | 'conflicting';
-}
-
-export interface DataQualityScoring {
-  completeness: number;
-  accuracy: number;
-  consistency: number;
-  freshness: number;
-  overall: number;
-  qualityFlags: string[];
-}
-
-export interface ConfidenceInterval {
-  lower: number;
-  upper: number;
-  mean: number;
-  standardDeviation: number;
-  sampleSize: number;
-  reliability: 'very_high' | 'high' | 'medium' | 'low' | 'unreliable';
-}
 
 // Weighted scoring configuration
 export interface ValidationWeights {
@@ -75,19 +29,19 @@ export interface ValidationWeights {
 export class MultiSourceValidation {
   private readonly validationWeights: ValidationWeights = {
     businessName: 0.25,
-    phoneNumber: 0.20,
-    address: 0.20,
+    phoneNumber: 0.2,
+    address: 0.2,
     website: 0.15,
-    rating: 0.10,
+    rating: 0.1,
     reviewCount: 0.05,
-    categories: 0.05
+    categories: 0.05,
   };
 
   private readonly qualityThresholds = {
     completeness: { high: 80, medium: 60, low: 40 },
     accuracy: { high: 85, medium: 70, low: 50 },
     consistency: { high: 90, medium: 75, low: 60 },
-    freshness: { high: 95, medium: 80, low: 60 }
+    freshness: { high: 95, medium: 80, low: 60 },
   };
 
   constructor() {
@@ -102,7 +56,7 @@ export class MultiSourceValidation {
     yelpEnrichment?: Enrichment
   ): Promise<CrossReferenceResult> {
     const startTime = Date.now();
-    
+
     try {
       logger.debug('Starting multi-source cross-reference validation');
 
@@ -110,14 +64,17 @@ export class MultiSourceValidation {
         consensus: this.initializeConsensusScoring(),
         dataQuality: this.initializeDataQualityScoring(),
         confidenceInterval: this.initializeConfidenceInterval(),
-        validationFlags: []
+        validationFlags: [],
       };
 
       // Convert enrichments to enrichment data
       if (googleEnrichment) {
-        result.googleData = this.convertEnrichmentToData(googleEnrichment, 'GOOGLE');
+        result.googleData = this.convertEnrichmentToData(
+          googleEnrichment,
+          'GOOGLE'
+        );
       }
-      
+
       if (yelpEnrichment) {
         result.yelpData = this.convertEnrichmentToData(yelpEnrichment, 'YELP');
       }
@@ -158,22 +115,21 @@ export class MultiSourceValidation {
         consensus: result.consensus.overallConsensus,
         dataQuality: result.dataQuality.overall,
         confidenceInterval: result.confidenceInterval.mean,
-        processingTime
+        processingTime,
       });
 
       return result;
-
     } catch (error) {
       logger.error('Multi-source validation failed', {
         error: error instanceof Error ? error.message : String(error),
-        processingTime: Date.now() - startTime
+        processingTime: Date.now() - startTime,
       });
 
       return {
         consensus: this.initializeConsensusScoring(),
         dataQuality: this.initializeDataQualityScoring(),
         confidenceInterval: this.initializeConfidenceInterval(),
-        validationFlags: ['validation_error']
+        validationFlags: ['validation_error'],
       };
     }
   }
@@ -181,7 +137,10 @@ export class MultiSourceValidation {
   /**
    * Convert Enrichment to EnrichmentData
    */
-  private convertEnrichmentToData(enrichment: Enrichment, platform: Platform): EnrichmentData {
+  private convertEnrichmentToData(
+    enrichment: Enrichment,
+    platform: Platform
+  ): EnrichmentData {
     return {
       platform,
       businessName: enrichment.businessNameFound || '',
@@ -191,9 +150,9 @@ export class MultiSourceValidation {
       address: enrichment.address,
       website: enrichment.website,
       categories: enrichment.categories,
-      businessHours: enrichment.businessHours,
+      businessHours: this.convertBusinessHoursToRecord(enrichment.businessHours),
       confidence: enrichment.confidenceScore,
-      lastUpdated: enrichment.scrapedAt
+      lastUpdated: enrichment.scrapedAt,
     };
   }
 
@@ -211,10 +170,10 @@ export class MultiSourceValidation {
         phoneNumber: 0,
         address: 0,
         website: 0,
-        categories: 0
+        categories: 0,
       },
       conflictFlags: [],
-      agreementLevel: 'low'
+      agreementLevel: 'low',
     };
 
     if (!googleData || !yelpData) {
@@ -254,12 +213,14 @@ export class MultiSourceValidation {
     );
 
     // Calculate overall consensus using weighted average
-    consensus.overallConsensus = 
-      (consensus.fieldConsensus.businessName * this.validationWeights.businessName) +
-      (consensus.fieldConsensus.phoneNumber * this.validationWeights.phoneNumber) +
-      (consensus.fieldConsensus.address * this.validationWeights.address) +
-      (consensus.fieldConsensus.website * this.validationWeights.website) +
-      (consensus.fieldConsensus.categories * this.validationWeights.categories);
+    consensus.overallConsensus =
+      consensus.fieldConsensus.businessName *
+        this.validationWeights.businessName +
+      consensus.fieldConsensus.phoneNumber *
+        this.validationWeights.phoneNumber +
+      consensus.fieldConsensus.address * this.validationWeights.address +
+      consensus.fieldConsensus.website * this.validationWeights.website +
+      consensus.fieldConsensus.categories * this.validationWeights.categories;
 
     // Determine agreement level
     if (consensus.overallConsensus >= 90) {
@@ -281,14 +242,17 @@ export class MultiSourceValidation {
   /**
    * Calculate business name consensus
    */
-  private calculateBusinessNameConsensus(googleName?: string, yelpName?: string): number {
+  private calculateBusinessNameConsensus(
+    googleName?: string,
+    yelpName?: string
+  ): number {
     if (!googleName || !yelpName) return 50;
-    
+
     const normalized1 = this.normalizeBusinessName(googleName);
     const normalized2 = this.normalizeBusinessName(yelpName);
-    
+
     if (normalized1 === normalized2) return 100;
-    
+
     // Calculate similarity
     const similarity = this.calculateStringSimilarity(normalized1, normalized2);
     return similarity * 100;
@@ -297,24 +261,30 @@ export class MultiSourceValidation {
   /**
    * Calculate phone number consensus
    */
-  private calculatePhoneConsensus(googlePhone?: string, yelpPhone?: string): number {
+  private calculatePhoneConsensus(
+    googlePhone?: string,
+    yelpPhone?: string
+  ): number {
     if (!googlePhone || !yelpPhone) return 50;
-    
+
     const normalized1 = this.normalizePhoneNumber(googlePhone);
     const normalized2 = this.normalizePhoneNumber(yelpPhone);
-    
+
     return normalized1 === normalized2 ? 100 : 0;
   }
 
   /**
    * Calculate address consensus
    */
-  private calculateAddressConsensus(googleAddress?: string, yelpAddress?: string): number {
+  private calculateAddressConsensus(
+    googleAddress?: string,
+    yelpAddress?: string
+  ): number {
     if (!googleAddress || !yelpAddress) return 50;
-    
+
     const normalized1 = this.normalizeAddress(googleAddress);
     const normalized2 = this.normalizeAddress(yelpAddress);
-    
+
     const similarity = this.calculateStringSimilarity(normalized1, normalized2);
     return similarity * 100;
   }
@@ -322,24 +292,33 @@ export class MultiSourceValidation {
   /**
    * Calculate website consensus
    */
-  private calculateWebsiteConsensus(googleWebsite?: string, yelpWebsite?: string): number {
+  private calculateWebsiteConsensus(
+    googleWebsite?: string,
+    yelpWebsite?: string
+  ): number {
     if (!googleWebsite || !yelpWebsite) return 50;
-    
+
     const domain1 = this.extractDomain(googleWebsite);
     const domain2 = this.extractDomain(yelpWebsite);
-    
+
     return domain1 === domain2 ? 100 : 0;
   }
 
   /**
    * Calculate categories consensus
    */
-  private calculateCategoriesConsensus(googleCategories?: string[], yelpCategories?: string[]): number {
+  private calculateCategoriesConsensus(
+    googleCategories?: string[],
+    yelpCategories?: string[]
+  ): number {
     if (!googleCategories?.length || !yelpCategories?.length) return 50;
-    
-    const overlap = this.calculateCategoryOverlap(googleCategories, yelpCategories);
+
+    const overlap = this.calculateCategoryOverlap(
+      googleCategories,
+      yelpCategories
+    );
     const totalUnique = new Set([...googleCategories, ...yelpCategories]).size;
-    
+
     return (overlap / totalUnique) * 100;
   }
 
@@ -356,10 +335,12 @@ export class MultiSourceValidation {
       consistency: 0,
       freshness: 0,
       overall: 0,
-      qualityFlags: []
+      qualityFlags: [],
     };
 
-    const dataSources = [googleData, yelpData].filter(Boolean);
+    const dataSources = [googleData, yelpData].filter(
+      Boolean
+    ) as EnrichmentData[];
     if (dataSources.length === 0) {
       quality.qualityFlags.push('no_data_sources');
       return quality;
@@ -378,12 +359,11 @@ export class MultiSourceValidation {
     quality.freshness = this.calculateFreshness(dataSources);
 
     // Calculate overall quality
-    quality.overall = (
-      quality.completeness * 0.30 +
-      quality.accuracy * 0.30 +
+    quality.overall =
+      quality.completeness * 0.3 +
+      quality.accuracy * 0.3 +
       quality.consistency * 0.25 +
-      quality.freshness * 0.15
-    );
+      quality.freshness * 0.15;
 
     // Add quality flags
     this.addQualityFlags(quality);
@@ -405,11 +385,11 @@ export class MultiSourceValidation {
       mean: 50,
       standardDeviation: 0,
       sampleSize: 0,
-      reliability: 'unreliable'
+      reliability: 'unreliable',
     };
 
     const confidenceScores: number[] = [];
-    
+
     if (googleData) confidenceScores.push(googleData.confidence);
     if (yelpData) confidenceScores.push(yelpData.confidence);
     if (consensus) confidenceScores.push(consensus.overallConsensus);
@@ -420,23 +400,31 @@ export class MultiSourceValidation {
 
     // Calculate statistics
     confidence.sampleSize = confidenceScores.length;
-    confidence.mean = confidenceScores.reduce((sum, score) => sum + score, 0) / confidenceScores.length;
-    
-    const variance = confidenceScores.reduce((sum, score) => 
-      sum + Math.pow(score - confidence.mean, 2), 0
-    ) / confidenceScores.length;
-    
+    confidence.mean =
+      confidenceScores.reduce((sum, score) => sum + score, 0) /
+      confidenceScores.length;
+
+    const variance =
+      confidenceScores.reduce(
+        (sum, score) => sum + Math.pow(score - confidence.mean, 2),
+        0
+      ) / confidenceScores.length;
+
     confidence.standardDeviation = Math.sqrt(variance);
 
     // Calculate confidence interval (95% confidence)
-    const margin = 1.96 * (confidence.standardDeviation / Math.sqrt(confidence.sampleSize));
+    const margin =
+      1.96 * (confidence.standardDeviation / Math.sqrt(confidence.sampleSize));
     confidence.lower = Math.max(0, confidence.mean - margin);
     confidence.upper = Math.min(100, confidence.mean + margin);
 
     // Determine reliability
     if (confidence.standardDeviation <= 5 && confidence.sampleSize >= 2) {
       confidence.reliability = 'very_high';
-    } else if (confidence.standardDeviation <= 10 && confidence.sampleSize >= 2) {
+    } else if (
+      confidence.standardDeviation <= 10 &&
+      confidence.sampleSize >= 2
+    ) {
       confidence.reliability = 'high';
     } else if (confidence.standardDeviation <= 20) {
       confidence.reliability = 'medium';
@@ -449,12 +437,31 @@ export class MultiSourceValidation {
     return confidence;
   }
 
+  /**
+   * Convert BusinessHours to Record<string, string> format
+   */
+  private convertBusinessHoursToRecord(businessHours?: BusinessHours): Record<string, string> {
+    if (!businessHours) return {};
+    
+    const result: Record<string, string> = {};
+    if (businessHours.monday) result.monday = businessHours.monday;
+    if (businessHours.tuesday) result.tuesday = businessHours.tuesday;
+    if (businessHours.wednesday) result.wednesday = businessHours.wednesday;
+    if (businessHours.thursday) result.thursday = businessHours.thursday;
+    if (businessHours.friday) result.friday = businessHours.friday;
+    if (businessHours.saturday) result.saturday = businessHours.saturday;
+    if (businessHours.sunday) result.sunday = businessHours.sunday;
+    
+    return result;
+  }
+
   // Helper methods for calculations
   private normalizeBusinessName(name: string): string {
-    return name.toLowerCase()
-              .replace(/[^\w\s]/g, ' ')
-              .replace(/\s+/g, ' ')
-              .trim();
+    return name
+      .toLowerCase()
+      .replace(/[^\w\s]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
   }
 
   private normalizePhoneNumber(phone: string): string {
@@ -462,16 +469,19 @@ export class MultiSourceValidation {
   }
 
   private normalizeAddress(address: string): string {
-    return address.toLowerCase()
-                 .replace(/\b(street|st|avenue|ave|road|rd|boulevard|blvd)\b/g, '')
-                 .replace(/[^\w\s]/g, ' ')
-                 .replace(/\s+/g, ' ')
-                 .trim();
+    return address
+      .toLowerCase()
+      .replace(/\b(street|st|avenue|ave|road|rd|boulevard|blvd)\b/g, '')
+      .replace(/[^\w\s]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
   }
 
   private extractDomain(url: string): string {
     try {
-      return new URL(url.includes('://') ? url : `https://${url}`).hostname.toLowerCase();
+      return new URL(
+        url.includes('://') ? url : `https://${url}`
+      ).hostname.toLowerCase();
     } catch {
       return url.toLowerCase();
     }
@@ -481,7 +491,9 @@ export class MultiSourceValidation {
     // Simple Levenshtein distance based similarity
     const len1 = str1.length;
     const len2 = str2.length;
-    const matrix = Array(len1 + 1).fill(null).map(() => Array(len2 + 1).fill(null));
+    const matrix = Array(len1 + 1)
+      .fill(null)
+      .map(() => Array(len2 + 1).fill(null));
 
     for (let i = 0; i <= len1; i++) matrix[i][0] = i;
     for (let j = 0; j <= len2; j++) matrix[0][j] = j;
@@ -502,7 +514,10 @@ export class MultiSourceValidation {
     return maxLength === 0 ? 1 : (maxLength - distance) / maxLength;
   }
 
-  private calculateCategoryOverlap(categories1: string[], categories2: string[]): number {
+  private calculateCategoryOverlap(
+    categories1: string[],
+    categories2: string[]
+  ): number {
     const set1 = new Set(categories1.map(cat => cat.toLowerCase()));
     const set2 = new Set(categories2.map(cat => cat.toLowerCase()));
     const intersection = new Set([...set1].filter(cat => set2.has(cat)));
@@ -510,18 +525,17 @@ export class MultiSourceValidation {
   }
 
   private calculateCompleteness(dataSources: EnrichmentData[]): number {
-    const fields = ['businessName', 'phoneNumber', 'address', 'website', 'categories'];
     let totalFields = 0;
     let filledFields = 0;
 
     dataSources.forEach(source => {
-      totalFields += fields.length;
-      fields.forEach(field => {
-        const value = (source as any)[field];
-        if (value && (Array.isArray(value) ? value.length > 0 : true)) {
-          filledFields++;
-        }
-      });
+      totalFields += 5; // businessName, phoneNumber, address, website, categories
+      
+      if (source.businessName && source.businessName.trim().length > 0) filledFields++;
+      if (source.phoneNumber && source.phoneNumber.trim().length > 0) filledFields++;
+      if (source.address && source.address.trim().length > 0) filledFields++;
+      if (source.website && source.website.trim().length > 0) filledFields++;
+      if (source.categories && source.categories.length > 0) filledFields++;
     });
 
     return totalFields > 0 ? (filledFields / totalFields) * 100 : 0;
@@ -529,30 +543,37 @@ export class MultiSourceValidation {
 
   private calculateAccuracy(dataSources: EnrichmentData[]): number {
     const confidenceScores = dataSources.map(source => source.confidence);
-    return confidenceScores.reduce((sum, score) => sum + score, 0) / confidenceScores.length;
+    return (
+      confidenceScores.reduce((sum, score) => sum + score, 0) /
+      confidenceScores.length
+    );
   }
 
-  private calculateConsistency(googleData?: EnrichmentData, yelpData?: EnrichmentData): number {
+  private calculateConsistency(
+    googleData?: EnrichmentData,
+    yelpData?: EnrichmentData
+  ): number {
     if (!googleData || !yelpData) return 100; // Single source is always consistent
-    
+
     // Use consensus scores as consistency measure
     const businessNameConsistency = this.calculateBusinessNameConsensus(
-      googleData.businessName, 
+      googleData.businessName,
       yelpData.businessName
     );
     const phoneConsistency = this.calculatePhoneConsensus(
-      googleData.phoneNumber, 
+      googleData.phoneNumber,
       yelpData.phoneNumber
     );
-    
+
     return (businessNameConsistency + phoneConsistency) / 2;
   }
 
   private calculateFreshness(dataSources: EnrichmentData[]): number {
     const now = new Date();
     const scores = dataSources.map(source => {
-      const ageInDays = (now.getTime() - source.lastUpdated.getTime()) / (1000 * 60 * 60 * 24);
-      
+      const ageInDays =
+        (now.getTime() - source.lastUpdated.getTime()) / (1000 * 60 * 60 * 24);
+
       if (ageInDays <= 1) return 100;
       if (ageInDays <= 7) return 90;
       if (ageInDays <= 30) return 70;
@@ -572,10 +593,10 @@ export class MultiSourceValidation {
         phoneNumber: 0,
         address: 0,
         website: 0,
-        categories: 0
+        categories: 0,
       },
       conflictFlags: [],
-      agreementLevel: 'low'
+      agreementLevel: 'low',
     };
   }
 
@@ -586,7 +607,7 @@ export class MultiSourceValidation {
       consistency: 0,
       freshness: 0,
       overall: 0,
-      qualityFlags: []
+      qualityFlags: [],
     };
   }
 
@@ -597,7 +618,7 @@ export class MultiSourceValidation {
       mean: 50,
       standardDeviation: 0,
       sampleSize: 0,
-      reliability: 'unreliable'
+      reliability: 'unreliable',
     };
   }
 
@@ -606,15 +627,15 @@ export class MultiSourceValidation {
     if (result.consensus.agreementLevel === 'conflicting') {
       result.validationFlags.push('data_conflicts_detected');
     }
-    
+
     if (result.dataQuality.overall < 60) {
       result.validationFlags.push('low_data_quality');
     }
-    
+
     if (result.confidenceInterval.reliability === 'unreliable') {
       result.validationFlags.push('unreliable_confidence');
     }
-    
+
     if (result.googleData && result.yelpData) {
       result.validationFlags.push('multi_source_validation');
     } else {
@@ -624,21 +645,21 @@ export class MultiSourceValidation {
 
   private addConflictFlags(
     consensus: ConsensusScoring,
-    googleData: EnrichmentData,
-    yelpData: EnrichmentData
+    _googleData: EnrichmentData,
+    _yelpData: EnrichmentData
   ): void {
     if (consensus.fieldConsensus.businessName < 70) {
       consensus.conflictFlags.push('business_name_conflict');
     }
-    
+
     if (consensus.fieldConsensus.phoneNumber === 0) {
       consensus.conflictFlags.push('phone_number_conflict');
     }
-    
+
     if (consensus.fieldConsensus.address < 70) {
       consensus.conflictFlags.push('address_conflict');
     }
-    
+
     if (consensus.fieldConsensus.website === 0) {
       consensus.conflictFlags.push('website_conflict');
     }
@@ -648,15 +669,15 @@ export class MultiSourceValidation {
     if (quality.completeness < this.qualityThresholds.completeness.low) {
       quality.qualityFlags.push('incomplete_data');
     }
-    
+
     if (quality.accuracy < this.qualityThresholds.accuracy.low) {
       quality.qualityFlags.push('low_accuracy');
     }
-    
+
     if (quality.consistency < this.qualityThresholds.consistency.low) {
       quality.qualityFlags.push('inconsistent_data');
     }
-    
+
     if (quality.freshness < this.qualityThresholds.freshness.low) {
       quality.qualityFlags.push('stale_data');
     }

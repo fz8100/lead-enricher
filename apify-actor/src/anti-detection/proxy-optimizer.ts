@@ -3,7 +3,9 @@
  * Optimizes Apify proxy usage with free datacenter priority and intelligent escalation
  */
 
-import { log } from '@apify/log';
+import { Log } from '@apify/log';
+
+const log = new Log();
 import { Actor, ProxyConfiguration } from 'apify';
 
 export interface ProxyGroup {
@@ -35,7 +37,12 @@ export interface ProxyHealthMetrics {
 }
 
 export interface ProxyEscalationStrategy {
-  trigger: 'failure_rate' | 'blocking_detected' | 'cost_limit' | 'timeout' | 'manual';
+  trigger:
+    | 'failure_rate'
+    | 'blocking_detected'
+    | 'cost_limit'
+    | 'timeout'
+    | 'manual';
   threshold: number;
   fromGroup: string;
   toGroup: string;
@@ -45,7 +52,7 @@ export interface ProxyEscalationStrategy {
 
 export interface ProxyRotationConfig {
   rotationInterval: number; // Minutes
-  maxSessionAge: number; // Minutes  
+  maxSessionAge: number; // Minutes
   failureThreshold: number; // Consecutive failures before rotation
   blockingThreshold: number; // Blocking rate before rotation
   healthCheckInterval: number; // Seconds
@@ -99,7 +106,7 @@ export class ProxyOptimizer {
       blockingThreshold: 0.3, // 30% blocking rate
       healthCheckInterval: 30, // 30 seconds
       retryDelay: 2000, // 2 seconds
-      ...config.rotationConfig
+      ...config.rotationConfig,
     };
 
     this.initializeProxyGroups();
@@ -109,8 +116,10 @@ export class ProxyOptimizer {
 
     log.info('ProxyOptimizer: Initialized with budget optimization', {
       totalBudget: this.totalBudget,
-      freeGroupsCount: Array.from(this.availableGroups.values()).filter(g => g.isFree).length,
-      totalGroupsCount: this.availableGroups.size
+      freeGroupsCount: Array.from(this.availableGroups.values()).filter(
+        g => g.isFree
+      ).length,
+      totalGroupsCount: this.availableGroups.size,
     });
   }
 
@@ -128,7 +137,7 @@ export class ProxyOptimizer {
       speed: 0.9,
       detectionRate: 0.15,
       maxConcurrentSessions: 10,
-      isFree: true
+      isFree: true,
     });
 
     // Paid datacenter proxies (fallback)
@@ -141,7 +150,7 @@ export class ProxyOptimizer {
       speed: 0.95,
       detectionRate: 0.08,
       maxConcurrentSessions: 20,
-      isFree: false
+      isFree: false,
     });
 
     // Residential proxies (expensive but effective)
@@ -154,7 +163,7 @@ export class ProxyOptimizer {
       speed: 0.85,
       detectionRate: 0.02,
       maxConcurrentSessions: 5,
-      isFree: false
+      isFree: false,
     });
 
     // Premium residential proxies (most expensive)
@@ -162,12 +171,24 @@ export class ProxyOptimizer {
       name: 'residential_premium',
       type: 'residential',
       costPerRequest: 0.008, // $0.008 per request
-      countries: ['US', 'CA', 'GB', 'DE', 'FR', 'AU', 'JP', 'ES', 'IT', 'NL', 'SE'],
+      countries: [
+        'US',
+        'CA',
+        'GB',
+        'DE',
+        'FR',
+        'AU',
+        'JP',
+        'ES',
+        'IT',
+        'NL',
+        'SE',
+      ],
       reliability: 0.98,
       speed: 0.9,
       detectionRate: 0.005,
       maxConcurrentSessions: 3,
-      isFree: false
+      isFree: false,
     });
 
     log.debug('ProxyOptimizer: Initialized proxy groups', {
@@ -176,7 +197,7 @@ export class ProxyOptimizer {
         .map(([name]) => name),
       paidGroups: Array.from(this.availableGroups.entries())
         .filter(([_, group]) => !group.isFree)
-        .map(([name, group]) => ({ name, cost: group.costPerRequest }))
+        .map(([name, group]) => ({ name, cost: group.costPerRequest })),
     });
   }
 
@@ -192,7 +213,7 @@ export class ProxyOptimizer {
         fromGroup: 'datacenter_free',
         toGroup: 'datacenter_premium',
         priority: 1,
-        cooldownPeriod: 5
+        cooldownPeriod: 5,
       },
       // Escalate to residential if datacenter fails
       {
@@ -201,7 +222,7 @@ export class ProxyOptimizer {
         fromGroup: 'datacenter_premium',
         toGroup: 'residential_standard',
         priority: 2,
-        cooldownPeriod: 10
+        cooldownPeriod: 10,
       },
       // Final escalation to premium residential
       {
@@ -210,7 +231,7 @@ export class ProxyOptimizer {
         fromGroup: 'residential_standard',
         toGroup: 'residential_premium',
         priority: 3,
-        cooldownPeriod: 15
+        cooldownPeriod: 15,
       },
       // Cost-based escalation (emergency)
       {
@@ -219,13 +240,13 @@ export class ProxyOptimizer {
         fromGroup: 'residential_premium',
         toGroup: 'datacenter_free',
         priority: 4,
-        cooldownPeriod: 0
-      }
+        cooldownPeriod: 0,
+      },
     ];
 
     log.debug('ProxyOptimizer: Setup escalation strategies', {
       strategiesCount: this.escalationStrategies.length,
-      priorities: this.escalationStrategies.map(s => s.priority)
+      priorities: this.escalationStrategies.map(s => s.priority),
     });
   }
 
@@ -240,16 +261,20 @@ export class ProxyOptimizer {
     try {
       // Find the best proxy group based on current conditions
       const bestGroup = this.selectOptimalProxyGroup(platform, country);
-      
+
       // Create proxy configuration
-      const proxyConfig = await this.createProxyConfiguration(bestGroup, country, sessionId);
-      
+      const proxyConfig = await this.createProxyConfiguration(
+        bestGroup,
+        country,
+        sessionId
+      );
+
       // Calculate cost impact
       const costImpact = this.calculateCostImpact(bestGroup);
-      
+
       // Get performance metrics
       const performanceMetrics = this.getPerformanceMetrics(bestGroup);
-      
+
       // Find alternatives
       const alternatives = this.findAlternatives(bestGroup, platform);
 
@@ -258,11 +283,11 @@ export class ProxyOptimizer {
           configuration: proxyConfig,
           groupName: bestGroup.name,
           country,
-          sessionId
+          sessionId,
         },
         costImpact,
         performanceMetrics,
-        alternatives
+        alternatives,
       };
 
       log.info('ProxyOptimizer: Selected optimal proxy', {
@@ -271,16 +296,15 @@ export class ProxyOptimizer {
         cost: bestGroup.costPerRequest,
         isFree: bestGroup.isFree,
         platform,
-        country
+        country,
       });
 
       return result;
-
     } catch (error) {
       log.error('ProxyOptimizer: Failed to get optimized proxy', {
         platform,
         country,
-        error: error instanceof Error ? error.message : 'Unknown error'
+        error: error instanceof Error ? error.message : 'Unknown error',
       });
       throw error;
     }
@@ -289,26 +313,30 @@ export class ProxyOptimizer {
   /**
    * Select optimal proxy group based on current conditions
    */
-  private selectOptimalProxyGroup(platform: 'google' | 'yelp', country?: string): ProxyGroup {
-    const availableGroups = Array.from(this.availableGroups.values())
-      .filter(group => {
+  private selectOptimalProxyGroup(
+    platform: 'google' | 'yelp',
+    country?: string
+  ): ProxyGroup {
+    const availableGroups = Array.from(this.availableGroups.values()).filter(
+      group => {
         // Filter by country availability
         if (country && !group.countries.includes(country)) {
           return false;
         }
-        
+
         // Check if we have budget for this group
         if (!group.isFree && !this.hasbudgetForGroup(group)) {
           return false;
         }
-        
+
         // Check if group is not in cooldown due to recent failures
         if (this.isGroupInCooldown(group.name)) {
           return false;
         }
-        
+
         return true;
-      });
+      }
+    );
 
     if (availableGroups.length === 0) {
       throw new Error('No available proxy groups match the criteria');
@@ -319,21 +347,21 @@ export class ProxyOptimizer {
       // Free proxies always win
       if (a.isFree && !b.isFree) return -1;
       if (!a.isFree && b.isFree) return 1;
-      
+
       // Both free or both paid - sort by effectiveness
       const aScore = this.calculateGroupScore(a, platform);
       const bScore = this.calculateGroupScore(b, platform);
-      
+
       return bScore - aScore; // Higher score first
     });
 
     const selectedGroup = availableGroups[0];
-    
+
     log.debug('ProxyOptimizer: Selected proxy group', {
       groupName: selectedGroup.name,
       score: this.calculateGroupScore(selectedGroup, platform),
       isFree: selectedGroup.isFree,
-      availableOptions: availableGroups.length
+      availableOptions: availableGroups.length,
     });
 
     return selectedGroup;
@@ -342,41 +370,47 @@ export class ProxyOptimizer {
   /**
    * Calculate group effectiveness score
    */
-  private calculateGroupScore(group: ProxyGroup, platform: 'google' | 'yelp'): number {
+  private calculateGroupScore(
+    group: ProxyGroup,
+    platform: 'google' | 'yelp'
+  ): number {
     const healthMetrics = this.getGroupHealthMetrics(group.name);
-    
+
     // Base score from group properties
-    let score = group.reliability * 0.4 + group.speed * 0.3 + (1 - group.detectionRate) * 0.3;
-    
+    let score =
+      group.reliability * 0.4 +
+      group.speed * 0.3 +
+      (1 - group.detectionRate) * 0.3;
+
     // Adjust based on actual performance metrics
     if (healthMetrics) {
       score = score * 0.6 + healthMetrics.successRate * 0.4;
-      
+
       // Penalty for high response times
       if (healthMetrics.avgResponseTime > 3000) {
         score *= 0.8;
       }
-      
+
       // Penalty for recent blocking
       if (healthMetrics.blockingRate > 0.1) {
-        score *= (1 - healthMetrics.blockingRate);
+        score *= 1 - healthMetrics.blockingRate;
       }
     }
-    
+
     // Platform-specific adjustments
     if (platform === 'google') {
       // Google is more sensitive to detection
-      score *= (1 - group.detectionRate * 1.5);
+      score *= 1 - group.detectionRate * 1.5;
     } else if (platform === 'yelp') {
       // Yelp prefers speed over perfect anonymity
       score = score * 0.8 + group.speed * 0.2;
     }
-    
+
     // Free proxies get a bonus
     if (group.isFree) {
       score *= 1.2;
     }
-    
+
     return Math.max(0, Math.min(1, score));
   }
 
@@ -389,12 +423,15 @@ export class ProxyOptimizer {
     sessionId?: string
   ): Promise<ProxyConfiguration> {
     const groups = this.mapGroupNameToApifyGroups(group.name);
-    
+
     const config = await Actor.createProxyConfiguration({
       groups,
       countryCode: country,
-      session: sessionId || `session_${Date.now()}`
     });
+
+    if (!config) {
+      throw new Error('Failed to create proxy configuration');
+    }
 
     // Store configuration for tracking
     this.currentProxyConfigs.set(group.name, config);
@@ -403,7 +440,6 @@ export class ProxyOptimizer {
       groupName: group.name,
       apifyGroups: groups,
       country,
-      session: config.session
     });
 
     return config;
@@ -437,12 +473,13 @@ export class ProxyOptimizer {
   } {
     const remainingBudget = this.totalBudget - this.usedBudget;
     const budgetRemainingPercent = (remainingBudget / this.totalBudget) * 100;
-    const isWithinBudget = group.isFree || remainingBudget > group.costPerRequest * 100; // Buffer for 100 requests
+    const isWithinBudget =
+      group.isFree || remainingBudget > group.costPerRequest * 100; // Buffer for 100 requests
 
     return {
       estimatedCostPerRequest: group.costPerRequest,
       budgetRemainingPercent,
-      isWithinBudget
+      isWithinBudget,
     };
   }
 
@@ -455,11 +492,12 @@ export class ProxyOptimizer {
     reliability: number;
   } {
     const healthMetrics = this.getGroupHealthMetrics(group.name);
-    
+
     return {
       expectedSuccessRate: healthMetrics?.successRate || group.reliability,
-      expectedResponseTime: healthMetrics?.avgResponseTime || (group.speed > 0.8 ? 1500 : 2500),
-      reliability: group.reliability
+      expectedResponseTime:
+        healthMetrics?.avgResponseTime || (group.speed > 0.8 ? 1500 : 2500),
+      reliability: group.reliability,
     };
   }
 
@@ -474,8 +512,9 @@ export class ProxyOptimizer {
       .filter(group => group.name !== currentGroup.name)
       .map(group => {
         let reason = '';
-        const costDifference = group.costPerRequest - currentGroup.costPerRequest;
-        
+        const costDifference =
+          group.costPerRequest - currentGroup.costPerRequest;
+
         if (group.isFree && !currentGroup.isFree) {
           reason = 'Lower cost option';
         } else if (group.reliability > currentGroup.reliability) {
@@ -487,11 +526,11 @@ export class ProxyOptimizer {
         } else {
           reason = 'Alternative option';
         }
-        
+
         return {
           groupName: group.name,
           reason,
-          costDifference
+          costDifference,
         };
       })
       .sort((a, b) => a.costDifference - b.costDifference) // Cheapest first
@@ -513,9 +552,9 @@ export class ProxyOptimizer {
   ): Promise<void> {
     const proxyId = `${groupName}_${this.hashProxyUrl(proxyUrl)}`;
     const group = this.availableGroups.get(groupName);
-    
+
     if (!group) {
-      log.warn('ProxyOptimizer: Unknown proxy group', { groupName });
+      log.warning('ProxyOptimizer: Unknown proxy group', { groupName });
       return;
     }
 
@@ -534,7 +573,7 @@ export class ProxyOptimizer {
         consecutiveFailures: 0,
         totalRequests: 0,
         country: country || 'unknown',
-        isHealthy: true
+        isHealthy: true,
       };
       this.healthMetrics.set(proxyId, metrics);
     }
@@ -546,35 +585,41 @@ export class ProxyOptimizer {
     // Update success rate using exponential moving average
     const alpha = 0.1; // Smoothing factor
     if (success) {
-      metrics.successRate = metrics.successRate + alpha * (1 - metrics.successRate);
+      metrics.successRate =
+        metrics.successRate + alpha * (1 - metrics.successRate);
       metrics.consecutiveFailures = 0;
     } else {
-      metrics.successRate = metrics.successRate + alpha * (0 - metrics.successRate);
+      metrics.successRate =
+        metrics.successRate + alpha * (0 - metrics.successRate);
       metrics.consecutiveFailures++;
-      
+
       // Check for blocking
       if (errorType === 'blocked' || errorType === 'rate_limit') {
-        metrics.blockingRate = metrics.blockingRate + alpha * (1 - metrics.blockingRate);
+        metrics.blockingRate =
+          metrics.blockingRate + alpha * (1 - metrics.blockingRate);
       }
     }
 
     // Update response time
-    metrics.avgResponseTime = metrics.avgResponseTime + alpha * (responseTime - metrics.avgResponseTime);
-    
+    metrics.avgResponseTime =
+      metrics.avgResponseTime +
+      alpha * (responseTime - metrics.avgResponseTime);
+
     // Update error rate
     metrics.errorRate = 1 - metrics.successRate;
-    
+
     // Calculate cost efficiency
     if (!group.isFree && group.costPerRequest > 0) {
       metrics.costEfficiency = metrics.successRate / group.costPerRequest;
     } else {
       metrics.costEfficiency = metrics.successRate * 1000; // High value for free proxies
     }
-    
+
     // Determine health status
-    metrics.isHealthy = metrics.successRate > 0.7 && 
-                      metrics.consecutiveFailures < this.rotationConfig.failureThreshold &&
-                      metrics.blockingRate < this.rotationConfig.blockingThreshold;
+    metrics.isHealthy =
+      metrics.successRate > 0.7 &&
+      metrics.consecutiveFailures < this.rotationConfig.failureThreshold &&
+      metrics.blockingRate < this.rotationConfig.blockingThreshold;
 
     // Record cost if not free
     if (!group.isFree && success) {
@@ -592,7 +637,7 @@ export class ProxyOptimizer {
       success,
       successRate: metrics.successRate.toFixed(3),
       consecutiveFailures: metrics.consecutiveFailures,
-      isHealthy: metrics.isHealthy
+      isHealthy: metrics.isHealthy,
     });
 
     // Check if escalation is needed
@@ -602,14 +647,17 @@ export class ProxyOptimizer {
   /**
    * Check if escalation strategies should be triggered
    */
-  private async checkEscalationTriggers(groupName: string, metrics: ProxyHealthMetrics): Promise<void> {
+  private async checkEscalationTriggers(
+    groupName: string,
+    metrics: ProxyHealthMetrics
+  ): Promise<void> {
     const applicableStrategies = this.escalationStrategies
       .filter(strategy => strategy.fromGroup === groupName)
       .sort((a, b) => a.priority - b.priority); // Higher priority first
 
     for (const strategy of applicableStrategies) {
       let shouldEscalate = false;
-      
+
       switch (strategy.trigger) {
         case 'failure_rate':
           shouldEscalate = metrics.errorRate >= strategy.threshold;
@@ -618,7 +666,8 @@ export class ProxyOptimizer {
           shouldEscalate = metrics.blockingRate >= strategy.threshold;
           break;
         case 'cost_limit':
-          shouldEscalate = (this.usedBudget / this.totalBudget) >= strategy.threshold;
+          shouldEscalate =
+            this.usedBudget / this.totalBudget >= strategy.threshold;
           break;
       }
 
@@ -632,21 +681,25 @@ export class ProxyOptimizer {
   /**
    * Execute proxy escalation strategy
    */
-  private async executeEscalation(strategy: ProxyEscalationStrategy): Promise<void> {
-    log.warn('ProxyOptimizer: Executing proxy escalation', {
+  private async executeEscalation(
+    strategy: ProxyEscalationStrategy
+  ): Promise<void> {
+    log.warning('ProxyOptimizer: Executing proxy escalation', {
       trigger: strategy.trigger,
       from: strategy.fromGroup,
       to: strategy.toGroup,
-      threshold: strategy.threshold
+      threshold: strategy.threshold,
     });
 
     // Mark the target group for temporary prioritization
     // This will be handled in the next proxy selection
-    
+
     // Set cooldown for the from-group to prevent immediate re-selection
     const fromGroupMetrics = this.getGroupHealthMetrics(strategy.fromGroup);
     if (fromGroupMetrics) {
-      fromGroupMetrics.cooldownUntil = new Date(Date.now() + strategy.cooldownPeriod * 60 * 1000);
+      fromGroupMetrics.cooldownUntil = new Date(
+        Date.now() + strategy.cooldownPeriod * 60 * 1000
+      );
     }
   }
 
@@ -666,7 +719,7 @@ export class ProxyOptimizer {
     if (!groupMetrics || !groupMetrics.cooldownUntil) {
       return false;
     }
-    
+
     return Date.now() < groupMetrics.cooldownUntil.getTime();
   }
 
@@ -674,18 +727,28 @@ export class ProxyOptimizer {
    * Get aggregated health metrics for a group
    */
   private getGroupHealthMetrics(groupName: string): ProxyHealthMetrics | null {
-    const groupMetrics = Array.from(this.healthMetrics.values())
-      .filter(metrics => metrics.groupName === groupName);
-    
+    const groupMetrics = Array.from(this.healthMetrics.values()).filter(
+      metrics => metrics.groupName === groupName
+    );
+
     if (groupMetrics.length === 0) {
       return null;
     }
-    
+
     // Calculate averages
-    const avgSuccessRate = groupMetrics.reduce((sum, m) => sum + m.successRate, 0) / groupMetrics.length;
-    const avgResponseTime = groupMetrics.reduce((sum, m) => sum + m.avgResponseTime, 0) / groupMetrics.length;
-    const avgBlockingRate = groupMetrics.reduce((sum, m) => sum + m.blockingRate, 0) / groupMetrics.length;
-    const totalRequests = groupMetrics.reduce((sum, m) => sum + m.totalRequests, 0);
+    const avgSuccessRate =
+      groupMetrics.reduce((sum, m) => sum + m.successRate, 0) /
+      groupMetrics.length;
+    const avgResponseTime =
+      groupMetrics.reduce((sum, m) => sum + m.avgResponseTime, 0) /
+      groupMetrics.length;
+    const avgBlockingRate =
+      groupMetrics.reduce((sum, m) => sum + m.blockingRate, 0) /
+      groupMetrics.length;
+    const totalRequests = groupMetrics.reduce(
+      (sum, m) => sum + m.totalRequests,
+      0
+    );
     const healthyCount = groupMetrics.filter(m => m.isHealthy).length;
 
     return {
@@ -695,12 +758,14 @@ export class ProxyOptimizer {
       avgResponseTime,
       errorRate: 1 - avgSuccessRate,
       blockingRate: avgBlockingRate,
-      costEfficiency: groupMetrics.reduce((sum, m) => sum + m.costEfficiency, 0) / groupMetrics.length,
+      costEfficiency:
+        groupMetrics.reduce((sum, m) => sum + m.costEfficiency, 0) /
+        groupMetrics.length,
       lastUsed: new Date(),
       consecutiveFailures: 0,
       totalRequests,
       country: 'multiple',
-      isHealthy: healthyCount / groupMetrics.length > 0.7
+      isHealthy: healthyCount / groupMetrics.length > 0.7,
     };
   }
 
@@ -712,7 +777,7 @@ export class ProxyOptimizer {
     let hash = 0;
     for (let i = 0; i < proxyUrl.length; i++) {
       const char = proxyUrl.charCodeAt(i);
-      hash = ((hash << 5) - hash) + char;
+      hash = (hash << 5) - hash + char;
       hash = hash & hash; // Convert to 32-bit integer
     }
     return Math.abs(hash).toString(16);
@@ -745,9 +810,12 @@ export class ProxyOptimizer {
 
     // Log health summary
     const groupStats = new Map<string, { healthy: number; total: number }>();
-    
+
     for (const metrics of this.healthMetrics.values()) {
-      const stats = groupStats.get(metrics.groupName) || { healthy: 0, total: 0 };
+      const stats = groupStats.get(metrics.groupName) || {
+        healthy: 0,
+        total: 0,
+      };
       stats.total++;
       if (metrics.isHealthy) stats.healthy++;
       groupStats.set(metrics.groupName, stats);
@@ -758,7 +826,7 @@ export class ProxyOptimizer {
       totalMetrics: this.healthMetrics.size,
       budgetUsed: `$${this.usedBudget.toFixed(4)}`,
       budgetRemaining: `$${(this.totalBudget - this.usedBudget).toFixed(4)}`,
-      groupHealth: Object.fromEntries(groupStats)
+      groupHealth: Object.fromEntries(groupStats),
     });
   }
 
@@ -766,9 +834,12 @@ export class ProxyOptimizer {
    * Start automatic rotation
    */
   private startAutoRotation(): void {
-    this.rotationInterval = setInterval(() => {
-      this.performAutoRotation();
-    }, this.rotationConfig.rotationInterval * 60 * 1000);
+    this.rotationInterval = setInterval(
+      () => {
+        this.performAutoRotation();
+      },
+      this.rotationConfig.rotationInterval * 60 * 1000
+    );
   }
 
   /**
@@ -789,7 +860,7 @@ export class ProxyOptimizer {
 
     if (rotatedConfigs > 0) {
       log.debug('ProxyOptimizer: Auto rotation completed', {
-        rotatedConfigs
+        rotatedConfigs,
       });
     }
   }
@@ -799,12 +870,12 @@ export class ProxyOptimizer {
    */
   public async forceRotation(): Promise<void> {
     this.currentProxyConfigs.clear();
-    
+
     // Clear all cooldowns
     for (const metrics of this.healthMetrics.values()) {
       delete metrics.cooldownUntil;
     }
-    
+
     log.info('ProxyOptimizer: Forced rotation of all proxy configurations');
   }
 
@@ -838,20 +909,25 @@ export class ProxyOptimizer {
       total: this.totalBudget,
       used: this.usedBudget,
       remaining: this.totalBudget - this.usedBudget,
-      utilizationPercent: (this.usedBudget / this.totalBudget) * 100
+      utilizationPercent: (this.usedBudget / this.totalBudget) * 100,
     };
 
     const groups = Array.from(this.availableGroups.values()).map(group => {
-      const groupMetrics = Array.from(this.healthMetrics.values())
-        .filter(m => m.groupName === group.name);
-      
+      const groupMetrics = Array.from(this.healthMetrics.values()).filter(
+        m => m.groupName === group.name
+      );
+
       const healthyCount = groupMetrics.filter(m => m.isHealthy).length;
-      const avgSuccessRate = groupMetrics.length > 0 
-        ? groupMetrics.reduce((sum, m) => sum + m.successRate, 0) / groupMetrics.length 
-        : 0;
-      const avgCostEfficiency = groupMetrics.length > 0 
-        ? groupMetrics.reduce((sum, m) => sum + m.costEfficiency, 0) / groupMetrics.length 
-        : 0;
+      const avgSuccessRate =
+        groupMetrics.length > 0
+          ? groupMetrics.reduce((sum, m) => sum + m.successRate, 0) /
+            groupMetrics.length
+          : 0;
+      const avgCostEfficiency =
+        groupMetrics.length > 0
+          ? groupMetrics.reduce((sum, m) => sum + m.costEfficiency, 0) /
+            groupMetrics.length
+          : 0;
 
       return {
         name: group.name,
@@ -860,24 +936,29 @@ export class ProxyOptimizer {
         healthyProxies: healthyCount,
         totalProxies: groupMetrics.length,
         avgSuccessRate,
-        avgCostEfficiency
+        avgCostEfficiency,
       };
     });
 
     const allMetrics = Array.from(this.healthMetrics.values());
     const performance = {
       totalRequests: allMetrics.reduce((sum, m) => sum + m.totalRequests, 0),
-      successfulRequests: allMetrics.reduce((sum, m) => sum + Math.round(m.totalRequests * m.successRate), 0),
-      avgResponseTime: allMetrics.length > 0 
-        ? allMetrics.reduce((sum, m) => sum + m.avgResponseTime, 0) / allMetrics.length 
-        : 0,
-      escalationCount: 0 // This would be tracked separately in a real implementation
+      successfulRequests: allMetrics.reduce(
+        (sum, m) => sum + Math.round(m.totalRequests * m.successRate),
+        0
+      ),
+      avgResponseTime:
+        allMetrics.length > 0
+          ? allMetrics.reduce((sum, m) => sum + m.avgResponseTime, 0) /
+            allMetrics.length
+          : 0,
+      escalationCount: 0, // This would be tracked separately in a real implementation
     };
 
     return {
       budget,
       groups,
-      performance
+      performance,
     };
   }
 
@@ -888,7 +969,7 @@ export class ProxyOptimizer {
     if (this.healthCheckInterval) {
       clearInterval(this.healthCheckInterval);
     }
-    
+
     if (this.rotationInterval) {
       clearInterval(this.rotationInterval);
     }

@@ -4,12 +4,12 @@
  */
 
 import Papa from 'papaparse';
-import { 
-  ActorOutput, 
+import {
+  ActorOutput,
   ExportConfiguration,
   FormattingOptions,
   ExportResult,
-  ExportStatistics
+  ExportStatistics,
 } from '../types/actor.types';
 import { logger } from '../utils/logger';
 
@@ -21,7 +21,7 @@ export class ExportFormatter {
     includeHeaders: true,
     dateFormat: 'iso',
     numberFormat: 'decimal',
-    booleanFormat: 'true_false'
+    booleanFormat: 'true_false',
   };
 
   private columnOrder: string[] = [
@@ -82,7 +82,7 @@ export class ExportFormatter {
     'processing_status',
     'processing_duration_ms',
     'proxy_cost_usd',
-    'processed_at'
+    'processed_at',
   ];
 
   /**
@@ -90,7 +90,12 @@ export class ExportFormatter {
    */
   public async exportToCSV(
     data: ActorOutput[],
-    config: ExportConfiguration = { includeOriginalData: true, includeEnrichmentData: true, includeMetadata: true, format: 'csv' },
+    config: ExportConfiguration = {
+      includeOriginalData: true,
+      includeEnrichmentData: true,
+      includeMetadata: true,
+      format: 'csv',
+    },
     options: Partial<FormattingOptions> = {}
   ): Promise<ExportResult> {
     const startTime = Date.now();
@@ -100,7 +105,7 @@ export class ExportFormatter {
       logger.info('Starting CSV export', {
         recordCount: data.length,
         config,
-        formattingOptions
+        formattingOptions,
       });
 
       if (data.length === 0) {
@@ -108,14 +113,18 @@ export class ExportFormatter {
       }
 
       // Transform data for CSV export
-      const transformedData = this.transformDataForExport(data, config, formattingOptions);
-      
+      const transformedData = this.transformDataForExport(
+        data,
+        config,
+        formattingOptions
+      );
+
       // Generate CSV content
       const csvContent = Papa.unparse(transformedData, {
         header: formattingOptions.includeHeaders,
         delimiter: formattingOptions.delimiter,
         skipEmptyLines: false,
-        quotes: formattingOptions.quoteStrings
+        quotes: formattingOptions.quoteStrings,
       });
 
       const result: ExportResult = {
@@ -123,24 +132,28 @@ export class ExportFormatter {
         format: 'csv',
         size: Buffer.byteLength(csvContent, 'utf8'),
         recordCount: data.length,
-        columnCount: transformedData.length > 0 ? Object.keys(transformedData[0] ?? {}).length : 0,
-        exportedAt: new Date().toISOString()
+        columnCount:
+          transformedData.length > 0
+            ? Object.keys(transformedData[0] ?? {}).length
+            : 0,
+        exportedAt: new Date().toISOString(),
       };
 
       logger.info('CSV export completed', {
         ...result,
-        processingTime: Date.now() - startTime
+        processingTime: Date.now() - startTime,
       });
 
       return result;
-
     } catch (error) {
       logger.error('CSV export failed', {
         error: error instanceof Error ? error.message : 'Unknown error',
         recordCount: data.length,
-        processingTime: Date.now() - startTime
+        processingTime: Date.now() - startTime,
       });
-      throw new Error(`CSV export failed: ${error instanceof Error ? error.message : 'Unknown error'}`);
+      throw new Error(
+        `CSV export failed: ${error instanceof Error ? error.message : 'Unknown error'}`
+      );
     }
   }
 
@@ -149,7 +162,12 @@ export class ExportFormatter {
    */
   public async exportToJSON(
     data: ActorOutput[],
-    config: ExportConfiguration = { includeOriginalData: true, includeEnrichmentData: true, includeMetadata: true, format: 'json' },
+    config: ExportConfiguration = {
+      includeOriginalData: true,
+      includeEnrichmentData: true,
+      includeMetadata: true,
+      format: 'json',
+    },
     options: Partial<FormattingOptions> = {}
   ): Promise<ExportResult> {
     const startTime = Date.now();
@@ -157,7 +175,7 @@ export class ExportFormatter {
     try {
       logger.info('Starting JSON export', {
         recordCount: data.length,
-        config
+        config,
       });
 
       if (data.length === 0) {
@@ -165,8 +183,12 @@ export class ExportFormatter {
       }
 
       // Transform data for JSON export
-      const transformedData = this.transformDataForExport(data, config, options);
-      
+      const transformedData = this.transformDataForExport(
+        data,
+        config,
+        options
+      );
+
       const jsonContent = JSON.stringify(transformedData, null, 2);
 
       const result: ExportResult = {
@@ -174,24 +196,28 @@ export class ExportFormatter {
         format: 'json',
         size: Buffer.byteLength(jsonContent, 'utf8'),
         recordCount: data.length,
-        columnCount: transformedData.length > 0 ? Object.keys(transformedData[0] ?? {}).length : 0,
-        exportedAt: new Date().toISOString()
+        columnCount:
+          transformedData.length > 0
+            ? Object.keys(transformedData[0] ?? {}).length
+            : 0,
+        exportedAt: new Date().toISOString(),
       };
 
       logger.info('JSON export completed', {
         ...result,
-        processingTime: Date.now() - startTime
+        processingTime: Date.now() - startTime,
       });
 
       return result;
-
     } catch (error) {
       logger.error('JSON export failed', {
         error: error instanceof Error ? error.message : 'Unknown error',
         recordCount: data.length,
-        processingTime: Date.now() - startTime
+        processingTime: Date.now() - startTime,
       });
-      throw new Error(`JSON export failed: ${error instanceof Error ? error.message : 'Unknown error'}`);
+      throw new Error(
+        `JSON export failed: ${error instanceof Error ? error.message : 'Unknown error'}`
+      );
     }
   }
 
@@ -200,7 +226,12 @@ export class ExportFormatter {
    */
   public async exportToExcel(
     data: ActorOutput[],
-    config: ExportConfiguration = { includeOriginalData: true, includeEnrichmentData: true, includeMetadata: true, format: 'xlsx' },
+    config: ExportConfiguration = {
+      includeOriginalData: true,
+      includeEnrichmentData: true,
+      includeMetadata: true,
+      format: 'xlsx',
+    },
     options: Partial<FormattingOptions> = {}
   ): Promise<ExportResult> {
     // Excel-specific formatting options
@@ -210,34 +241,35 @@ export class ExportFormatter {
       delimiter: ',',
       quoteStrings: true,
       escapeFormulaInjection: true,
-      dateFormat: 'iso'
+      dateFormat: 'iso',
     };
 
     try {
       logger.info('Starting Excel-compatible export', {
         recordCount: data.length,
-        config
+        config,
       });
 
       // Use CSV export with Excel-specific formatting
       const result = await this.exportToCSV(data, config, excelOptions);
-      
+
       // Add BOM for proper UTF-8 handling in Excel
       const bomContent = '\uFEFF' + result.content;
-      
+
       return {
         ...result,
         content: bomContent,
         format: 'xlsx',
-        size: Buffer.byteLength(bomContent, 'utf8')
+        size: Buffer.byteLength(bomContent, 'utf8'),
       };
-
     } catch (error) {
       logger.error('Excel export failed', {
         error: error instanceof Error ? error.message : 'Unknown error',
-        recordCount: data.length
+        recordCount: data.length,
       });
-      throw new Error(`Excel export failed: ${error instanceof Error ? error.message : 'Unknown error'}`);
+      throw new Error(
+        `Excel export failed: ${error instanceof Error ? error.message : 'Unknown error'}`
+      );
     }
   }
 
@@ -277,7 +309,7 @@ export class ExportFormatter {
         mediumConfidenceRecords: 0,
         lowConfidenceRecords: 0,
         averageConfidence: 0,
-        processingTime: 0
+        processingTime: 0,
       };
     }
 
@@ -291,7 +323,10 @@ export class ExportFormatter {
       mediumConfidenceRecords: 0,
       lowConfidenceRecords: 0,
       averageConfidence: 0,
-      processingTime: data.reduce((sum, record) => sum + (record.processing_duration_ms || 0), 0)
+      processingTime: data.reduce(
+        (sum, record) => sum + (record.processing_duration_ms || 0),
+        0
+      ),
     };
 
     let totalConfidence = 0;
@@ -306,7 +341,8 @@ export class ExportFormatter {
       // Platform matches
       if (record.google_found) stats.googleMatches++;
       if (record.yelp_found) stats.yelpMatches++;
-      if (record.google_found && record.yelp_found) stats.multiPlatformMatches++;
+      if (record.google_found && record.yelp_found)
+        stats.multiPlatformMatches++;
 
       // Confidence levels
       const confidence = record.overall_confidence_score;
@@ -325,9 +361,10 @@ export class ExportFormatter {
     }
 
     // Calculate average confidence
-    stats.averageConfidence = recordsWithConfidence > 0 
-      ? Math.round(totalConfidence / recordsWithConfidence) 
-      : 0;
+    stats.averageConfidence =
+      recordsWithConfidence > 0
+        ? Math.round(totalConfidence / recordsWithConfidence)
+        : 0;
 
     return stats;
   }
@@ -374,35 +411,73 @@ export class ExportFormatter {
   /**
    * Determine which columns to include based on configuration
    */
-  private getColumnsToInclude(config: ExportConfiguration, sampleRecord: ActorOutput): string[] {
+  private getColumnsToInclude(
+    config: ExportConfiguration,
+    sampleRecord: ActorOutput
+  ): string[] {
     const columns: string[] = [];
 
     if (config.includeOriginalData) {
       columns.push(
-        'organization_name', 'industry', 'first_name', 'last_name', 'name', 'title',
-        'email', 'personal_email', 'organization_phone', 'city', 'organization_state',
-        'organization_country', 'organization_postal_code', 'estimated_num_employees',
-        'organization_annual_revenue', 'organization_market_cap', 'seniority'
+        'organization_name',
+        'industry',
+        'first_name',
+        'last_name',
+        'name',
+        'title',
+        'email',
+        'personal_email',
+        'organization_phone',
+        'city',
+        'organization_state',
+        'organization_country',
+        'organization_postal_code',
+        'estimated_num_employees',
+        'organization_annual_revenue',
+        'organization_market_cap',
+        'seniority'
       );
     }
 
     if (config.includeEnrichmentData) {
       columns.push(
-        'google_found', 'google_business_name', 'google_rating', 'google_review_count',
-        'google_address', 'google_phone', 'google_website', 'google_categories',
-        'google_confidence_score', 'google_listing_url',
-        'yelp_found', 'yelp_business_name', 'yelp_rating', 'yelp_review_count',
-        'yelp_address', 'yelp_phone', 'yelp_website', 'yelp_categories',
-        'yelp_confidence_score', 'yelp_listing_url'
+        'google_found',
+        'google_business_name',
+        'google_rating',
+        'google_review_count',
+        'google_address',
+        'google_phone',
+        'google_website',
+        'google_categories',
+        'google_confidence_score',
+        'google_listing_url',
+        'yelp_found',
+        'yelp_business_name',
+        'yelp_rating',
+        'yelp_review_count',
+        'yelp_address',
+        'yelp_phone',
+        'yelp_website',
+        'yelp_categories',
+        'yelp_confidence_score',
+        'yelp_listing_url'
       );
     }
 
     if (config.includeMetadata) {
       columns.push(
-        'overall_confidence_score', 'match_strategy', 'requires_manual_review',
-        'name_match_score', 'location_match_score', 'phone_match_score',
-        'website_match_score', 'category_match_score', 'processing_status',
-        'processing_duration_ms', 'proxy_cost_usd', 'processed_at'
+        'overall_confidence_score',
+        'match_strategy',
+        'requires_manual_review',
+        'name_match_score',
+        'location_match_score',
+        'phone_match_score',
+        'website_match_score',
+        'category_match_score',
+        'processing_status',
+        'processing_duration_ms',
+        'proxy_cost_usd',
+        'processed_at'
       );
     }
 
@@ -419,7 +494,11 @@ export class ExportFormatter {
   /**
    * Format individual values for export
    */
-  private formatValue(value: unknown, columnName: string, options: FormattingOptions): string {
+  private formatValue(
+    value: unknown,
+    columnName: string,
+    options: FormattingOptions
+  ): string {
     if (value === null || value === undefined) {
       return '';
     }
@@ -466,8 +545,12 @@ export class ExportFormatter {
 
     // Escape potential formula injection
     if (options.escapeFormulaInjection) {
-      if (stringValue.startsWith('=') || stringValue.startsWith('+') || 
-          stringValue.startsWith('-') || stringValue.startsWith('@')) {
+      if (
+        stringValue.startsWith('=') ||
+        stringValue.startsWith('+') ||
+        stringValue.startsWith('-') ||
+        stringValue.startsWith('@')
+      ) {
         stringValue = "'" + stringValue;
       }
     }
@@ -483,14 +566,14 @@ export class ExportFormatter {
    */
   private createEmptyExportResult(format: string): ExportResult {
     const content = format === 'json' ? '[]' : '';
-    
+
     return {
       content,
       format,
       size: Buffer.byteLength(content, 'utf8'),
       recordCount: 0,
       columnCount: 0,
-      exportedAt: new Date().toISOString()
+      exportedAt: new Date().toISOString(),
     };
   }
 
@@ -513,9 +596,11 @@ export class ExportFormatter {
    */
   public validateConfiguration(config: ExportConfiguration): boolean {
     const supportedFormats = ['csv', 'json', 'xlsx', 'excel'];
-    
+
     if (!supportedFormats.includes(config.format.toLowerCase())) {
-      throw new Error(`Unsupported format: ${config.format}. Supported formats: ${supportedFormats.join(', ')}`);
+      throw new Error(
+        `Unsupported format: ${config.format}. Supported formats: ${supportedFormats.join(', ')}`
+      );
     }
 
     return true;

@@ -42,7 +42,7 @@ export interface RealTimeCostMetrics {
   // Request costs
   datacenterRequestCost: number;
   residentialRequestCost: number;
-  
+
   // Usage counters
   totalRequests: number;
   datacenterRequests: number;
@@ -76,9 +76,9 @@ export interface BudgetAlert {
 }
 
 export interface BudgetProtectionAction {
-  type: 'rate_limit' | 'proxy_switch' | 'emergency_stop' | 'cache_optimize';
+  type: 'rate_limit' | 'proxy_switch' | 'emergency_stop' | 'cache_optimize' | 'notification';
   description: string;
-  parameters: Record<string, any>;
+  parameters: Record<string, unknown>;
   estimatedSavings: number; // USD
   timestamp: Date;
 }
@@ -114,7 +114,12 @@ export interface CostForecast {
 
 export interface CostOptimization {
   id: string;
-  type: 'proxy_selection' | 'request_routing' | 'cache_utilization' | 'batch_processing' | 'rate_limiting';
+  type:
+    | 'proxy_selection'
+    | 'request_routing'
+    | 'cache_utilization'
+    | 'batch_processing'
+    | 'rate_limiting';
   description: string;
   estimatedSavings: number; // USD
   estimatedSavingsPercentage: number;
@@ -145,23 +150,23 @@ export interface ProxySelectionStrategy {
 
 export interface ProxyCostAnalysis {
   proxyType: 'datacenter' | 'residential';
-  
+
   // Cost metrics
   totalCost: number;
   requestCount: number;
   avgCostPerRequest: number;
-  
+
   // Performance metrics
   successRate: number;
   avgResponseTime: number;
   errorRate: number;
-  
+
   // Efficiency metrics
   costEfficiency: number; // cost per successful request
   performanceScore: number; // 0.0 to 1.0
   reliabilityScore: number; // 0.0 to 1.0
   overallScore: number; // weighted composite score
-  
+
   // Recommendations
   recommended: boolean;
   reasoning: string[];
@@ -174,16 +179,16 @@ export interface CacheOptimizationMetrics {
   totalCacheRequests: number;
   cacheHits: number;
   cacheMisses: number;
-  
+
   // Cost savings from caching
   totalCostSavings: number; // USD
   requestsSaved: number;
   avgCostSavedPerHit: number;
-  
+
   // Cache efficiency
   cacheEfficiency: number; // 0.0 to 1.0
   memoryUtilization: number; // 0.0 to 1.0
-  
+
   // Optimization opportunities
   optimizationRecommendations: string[];
   potentialSavings: number; // USD
@@ -194,17 +199,18 @@ export interface BatchProcessingMetrics {
   currentBatchSize: number;
   optimalBatchSize: number;
   batchProcessingEnabled: boolean;
-  
+
   // Cost efficiency
   costPerBatch: number;
   costPerItemInBatch: number;
+  costPerItem: number; // Alias for costPerItemInBatch
   batchOverhead: number;
-  
+
   // Performance metrics
   avgBatchProcessingTime: number;
   avgItemProcessingTime: number;
   batchSuccessRate: number;
-  
+
   // Optimization
   batchSizeRecommendations: {
     size: number;
@@ -223,7 +229,7 @@ export interface CostDashboardData {
     percentage: number;
     status: 'healthy' | 'warning' | 'critical' | 'exceeded';
   };
-  
+
   // Historical data
   costTrends: {
     timestamps: Date[];
@@ -232,20 +238,20 @@ export interface CostDashboardData {
     computeCosts: number[];
     dataTransferCosts: number[];
   };
-  
+
   // Forecasting
   forecast: CostForecast;
-  
+
   // Analysis
   proxyAnalysis: ProxyCostAnalysis[];
   cacheMetrics: CacheOptimizationMetrics;
   batchMetrics: BatchProcessingMetrics;
-  
+
   // Alerts and recommendations
   activeAlerts: BudgetAlert[];
   optimizations: CostOptimization[];
   protectionActions: BudgetProtectionAction[];
-  
+
   // ROI metrics
   roi: {
     totalInvestment: number;
@@ -259,8 +265,13 @@ export interface CostDashboardData {
 export interface CostAnalyticsEvent {
   id: string;
   timestamp: Date;
-  type: 'request_cost' | 'budget_alert' | 'optimization_applied' | 'threshold_exceeded' | 'forecast_updated';
-  
+  type:
+    | 'request_cost'
+    | 'budget_alert'
+    | 'optimization_applied'
+    | 'threshold_exceeded'
+    | 'forecast_updated';
+
   data: {
     cost?: number;
     proxyType?: 'datacenter' | 'residential';
@@ -271,8 +282,11 @@ export interface CostAnalyticsEvent {
     savingsAmount?: number;
     alertLevel?: string;
     budgetPercentage?: number;
+    computeUnits?: number;
+    dataTransferMB?: number;
+    currentCost?: number;
   };
-  
+
   metadata: {
     jobId?: string;
     sessionId?: string;
@@ -287,29 +301,66 @@ export interface MonitoringConfiguration {
   refreshInterval: number; // milliseconds
   historicalDataWindow: number; // hours
   alertingEnabled: boolean;
-  
+
+  // Budget settings
+  maxBudget?: number; // USD - optional override for dashboard calculations
+
   // Thresholds
   costAlertThresholds: {
     warning: number;
     critical: number;
     emergency: number;
   };
-  
+
   // Notifications
   notifications: {
     email?: string[];
     webhook?: string;
     slack?: string;
   };
-  
+
   // Data retention
   metricsRetentionDays: number;
   detailedLogsRetentionDays: number;
-  
+
   // Export settings
   enableDataExport: boolean;
   exportFormats: string[];
   exportSchedule?: string; // cron expression
+}
+
+export interface OptimizationRecommendation {
+  id: string;
+  type:
+    | 'proxy_selection'
+    | 'request_routing'
+    | 'cache_utilization'
+    | 'batch_processing'
+    | 'rate_limiting';
+  confidence: number; // 0.0 to 1.0
+  expectedSavings: number; // USD
+  expectedSavingsPercentage: number;
+  implementationCost: number; // USD
+  paybackTime: number; // minutes
+  riskLevel: 'low' | 'medium' | 'high';
+  description: string;
+  actionPlan: OptimizationAction[];
+}
+
+export interface OptimizationAction {
+  step: number;
+  description: string;
+  parameters: Record<string, unknown>;
+  expectedDuration: number; // minutes
+  rollbackPlan?: string;
+}
+
+export interface CacheOptimizationAction {
+  type: 'expand_cache' | 'improve_keys' | 'optimize_memory';
+  description: string;
+  parameters: Record<string, unknown>;
+  expectedSavings: number;
+  confidence: number;
 }
 
 export interface CostOptimizationReport {
@@ -321,7 +372,7 @@ export interface CostOptimizationReport {
     end: Date;
     duration: number; // hours
   };
-  
+
   // Cost analysis
   totalCostAnalysis: {
     totalSpent: number;
@@ -337,7 +388,7 @@ export interface CostOptimizationReport {
       stableCosts: string[];
     };
   };
-  
+
   // Performance metrics
   performanceMetrics: {
     totalRequests: number;
@@ -347,7 +398,7 @@ export interface CostOptimizationReport {
     costPerSuccessfulRequest: number;
     efficiency: number;
   };
-  
+
   // Optimization results
   optimizationResults: {
     appliedOptimizations: CostOptimization[];
@@ -355,14 +406,14 @@ export interface CostOptimizationReport {
     savingsPercentage: number;
     roiImprovement: number;
   };
-  
+
   // Recommendations
   recommendations: {
     immediate: CostOptimization[];
     shortTerm: CostOptimization[];
     longTerm: CostOptimization[];
   };
-  
+
   // Alerts and incidents
   alertsSummary: {
     totalAlerts: number;

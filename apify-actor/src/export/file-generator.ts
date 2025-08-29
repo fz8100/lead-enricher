@@ -6,20 +6,22 @@
 import { Actor } from 'apify';
 import * as crypto from 'crypto';
 import { logger } from '../utils/logger';
-import { 
+import {
   FileGenerationOptions,
   FileResult,
-  FileMetadata
+  FileMetadata,
 } from '../types/actor.types';
 
 export class FileGenerator {
-  private keyValueStore: Awaited<ReturnType<typeof Actor.openKeyValueStore>> | null = null;
+  private keyValueStore: Awaited<
+    ReturnType<typeof Actor.openKeyValueStore>
+  > | null = null;
   private defaultOptions: FileGenerationOptions = {
     compression: 'none',
     encoding: 'utf8',
     contentType: 'application/octet-stream',
     expirationHours: 24,
-    publicAccess: false
+    publicAccess: false,
   };
 
   /**
@@ -29,11 +31,11 @@ export class FileGenerator {
     try {
       this.keyValueStore = await Actor.openKeyValueStore();
       logger.info('File generator initialized', {
-        keyValueStoreId: this.keyValueStore?.id || 'default'
+        keyValueStoreId: this.keyValueStore?.id || 'default',
       });
     } catch (error) {
       logger.error('Failed to initialize file generator', {
-        error: error instanceof Error ? error.message : 'Unknown error'
+        error: error instanceof Error ? error.message : 'Unknown error',
       });
       throw new Error('File generator initialization failed');
     }
@@ -57,18 +59,18 @@ export class FileGenerator {
         fileName,
         format,
         size: Buffer.byteLength(content, 'utf8'),
-        fileId
+        fileId,
       });
 
       // Determine content type
       const contentType = this.getContentType(format, finalOptions.contentType);
-      
+
       // Process content (compression, encoding)
       const processedContent = await this.processContent(content, finalOptions);
-      
+
       // Calculate checksum
       const checksum = this.calculateChecksum(processedContent);
-      
+
       // Create file metadata
       const metadata = this.createFileMetadata(
         fileName,
@@ -80,13 +82,13 @@ export class FileGenerator {
 
       // Store file content
       await this.storeFileContent(fileId, processedContent, contentType);
-      
+
       // Store file metadata
       await this.storeFileMetadata(fileId, metadata);
-      
+
       // Generate download URL
       const downloadUrl = await this.generateDownloadUrl(fileId, fileName);
-      
+
       const result: FileResult = {
         fileId,
         fileName,
@@ -94,23 +96,22 @@ export class FileGenerator {
         size: Buffer.byteLength(processedContent),
         contentType,
         expiresAt: metadata.expiresAt,
-        checksum
+        checksum,
       };
 
       logger.info('File generated successfully', {
         ...result,
-        processingTime: Date.now() - startTime
+        processingTime: Date.now() - startTime,
       });
 
       return result;
-
     } catch (error) {
       logger.error('File generation failed', {
         fileName,
         format,
         fileId,
         error: error instanceof Error ? error.message : 'Unknown error',
-        processingTime: Date.now() - startTime
+        processingTime: Date.now() - startTime,
       });
       throw error;
     }
@@ -132,11 +133,11 @@ export class FileGenerator {
 
     logger.info('Generating multiple files', {
       fileCount: formats.length,
-      formats: formats.map(f => f.format)
+      formats: formats.map(f => f.format),
     });
 
     // Process files in parallel for better performance
-    const promises = formats.map(async (fileSpec) => {
+    const promises = formats.map(async fileSpec => {
       try {
         const result = await this.generateFile(
           fileSpec.content,
@@ -148,7 +149,7 @@ export class FileGenerator {
       } catch (error) {
         errors.push({
           fileName: fileSpec.fileName,
-          error: error instanceof Error ? error.message : 'Unknown error'
+          error: error instanceof Error ? error.message : 'Unknown error',
         });
       }
     });
@@ -162,7 +163,7 @@ export class FileGenerator {
     logger.info('Multiple file generation completed', {
       successCount: results.length,
       failureCount: errors.length,
-      totalFiles: formats.length
+      totalFiles: formats.length,
     });
 
     return results;
@@ -183,11 +184,13 @@ export class FileGenerator {
       }
 
       // Get file metadata
-      const metadata = await this.keyValueStore.getValue(`${fileId}_metadata`);
-      if (!metadata) {
+      const rawMetadata = await this.keyValueStore.getValue(`${fileId}_metadata`);
+      if (!rawMetadata) {
         logger.warn('File content exists but metadata missing', { fileId });
         return null;
       }
+
+      const metadata = rawMetadata as FileMetadata;
 
       // Check expiration
       if (new Date(metadata.expiresAt) < new Date()) {
@@ -200,14 +203,13 @@ export class FileGenerator {
       await this.updateAccessStats(fileId, metadata);
 
       return {
-        content: Buffer.isBuffer(content) ? content : Buffer.from(content),
-        metadata
+        content: Buffer.isBuffer(content) ? content : Buffer.from(content as string),
+        metadata,
       };
-
     } catch (error) {
       logger.error('Failed to get file', {
         fileId,
-        error: error instanceof Error ? error.message : 'Unknown error'
+        error: error instanceof Error ? error.message : 'Unknown error',
       });
       return null;
     }
@@ -220,14 +222,14 @@ export class FileGenerator {
     try {
       await Promise.all([
         this.keyValueStore.setValue(fileId, null),
-        this.keyValueStore.setValue(`${fileId}_metadata`, null)
+        this.keyValueStore.setValue(`${fileId}_metadata`, null),
       ]);
 
       logger.debug('File deleted', { fileId });
     } catch (error) {
       logger.error('Failed to delete file', {
         fileId,
-        error: error instanceof Error ? error.message : 'Unknown error'
+        error: error instanceof Error ? error.message : 'Unknown error',
       });
     }
   }
@@ -237,20 +239,19 @@ export class FileGenerator {
    */
   public async cleanupExpiredFiles(): Promise<number> {
     let cleanedCount = 0;
-    
+
     try {
       // This is a simplified implementation
       // In practice, you'd iterate through all stored files
       logger.info('Starting expired file cleanup');
-      
+
       // Note: Apify Key-Value Store doesn't have a list keys method
       // This would need to be implemented with a separate tracking mechanism
-      
+
       logger.info('Expired file cleanup completed', { cleanedCount });
-      
     } catch (error) {
       logger.error('Expired file cleanup failed', {
-        error: error instanceof Error ? error.message : 'Unknown error'
+        error: error instanceof Error ? error.message : 'Unknown error',
       });
     }
 
@@ -268,23 +269,24 @@ export class FileGenerator {
     expiresAt: string;
   } | null> {
     try {
-      const metadata = await this.keyValueStore.getValue(`${fileId}_metadata`);
-      if (!metadata) {
+      const rawMetadata = await this.keyValueStore.getValue(`${fileId}_metadata`);
+      if (!rawMetadata) {
         return null;
       }
+
+      const metadata = rawMetadata as FileMetadata;
 
       return {
         exists: true,
         size: metadata.size,
         downloadCount: metadata.downloadCount,
         lastAccessed: metadata.lastAccessed,
-        expiresAt: metadata.expiresAt
+        expiresAt: metadata.expiresAt,
       };
-
     } catch (error) {
       logger.error('Failed to get file stats', {
         fileId,
-        error: error instanceof Error ? error.message : 'Unknown error'
+        error: error instanceof Error ? error.message : 'Unknown error',
       });
       return null;
     }
@@ -296,7 +298,11 @@ export class FileGenerator {
   private generateFileId(fileName: string): string {
     const timestamp = Date.now();
     const random = crypto.randomBytes(8).toString('hex');
-    const hash = crypto.createHash('md5').update(fileName + timestamp).digest('hex').substring(0, 8);
+    const hash = crypto
+      .createHash('md5')
+      .update(fileName + timestamp)
+      .digest('hex')
+      .substring(0, 8);
     return `file_${timestamp}_${hash}_${random}`;
   }
 
@@ -313,7 +319,7 @@ export class FileGenerator {
       excel: 'application/vnd.ms-excel',
       txt: 'text/plain',
       xml: 'application/xml',
-      html: 'text/html'
+      html: 'text/html',
     };
 
     return contentTypes[format.toLowerCase()] || 'application/octet-stream';
@@ -336,7 +342,9 @@ export class FileGenerator {
 
     // Apply encoding if specified
     if (options.encoding === 'base64' && typeof processedContent === 'string') {
-      processedContent = Buffer.from(processedContent, 'utf8').toString('base64');
+      processedContent = Buffer.from(processedContent, 'utf8').toString(
+        'base64'
+      );
     }
 
     return processedContent;
@@ -346,7 +354,9 @@ export class FileGenerator {
    * Calculate content checksum
    */
   private calculateChecksum(content: Buffer | string): string {
-    const buffer = Buffer.isBuffer(content) ? content : Buffer.from(content, 'utf8');
+    const buffer = Buffer.isBuffer(content)
+      ? content
+      : Buffer.from(content, 'utf8');
     return crypto.createHash('sha256').update(buffer).digest('hex');
   }
 
@@ -361,18 +371,22 @@ export class FileGenerator {
     checksum: string
   ): FileMetadata {
     const now = new Date();
-    const expiresAt = new Date(now.getTime() + (options.expirationHours || 24) * 60 * 60 * 1000);
+    const expiresAt = new Date(
+      now.getTime() + (options.expirationHours || 24) * 60 * 60 * 1000
+    );
 
     return {
       originalName: fileName,
-      size: Buffer.isBuffer(content) ? content.length : Buffer.byteLength(content, 'utf8'),
+      size: Buffer.isBuffer(content)
+        ? content.length
+        : Buffer.byteLength(content, 'utf8'),
       contentType,
       encoding: options.encoding || 'utf8',
       compression: options.compression || 'none',
       checksum,
       createdAt: now.toISOString(),
       expiresAt: expiresAt.toISOString(),
-      downloadCount: 0
+      downloadCount: 0,
     };
   }
 
@@ -386,14 +400,16 @@ export class FileGenerator {
   ): Promise<void> {
     try {
       await this.keyValueStore.setValue(fileId, content, {
-        contentType
+        contentType,
       });
     } catch (error) {
       logger.error('Failed to store file content', {
         fileId,
         contentType,
-        size: Buffer.isBuffer(content) ? content.length : Buffer.byteLength(content, 'utf8'),
-        error: error instanceof Error ? error.message : 'Unknown error'
+        size: Buffer.isBuffer(content)
+          ? content.length
+          : Buffer.byteLength(content, 'utf8'),
+        error: error instanceof Error ? error.message : 'Unknown error',
       });
       throw error;
     }
@@ -402,15 +418,18 @@ export class FileGenerator {
   /**
    * Store file metadata
    */
-  private async storeFileMetadata(fileId: string, metadata: FileMetadata): Promise<void> {
+  private async storeFileMetadata(
+    fileId: string,
+    metadata: FileMetadata
+  ): Promise<void> {
     try {
       await this.keyValueStore.setValue(`${fileId}_metadata`, metadata, {
-        contentType: 'application/json'
+        contentType: 'application/json',
       });
     } catch (error) {
       logger.error('Failed to store file metadata', {
         fileId,
-        error: error instanceof Error ? error.message : 'Unknown error'
+        error: error instanceof Error ? error.message : 'Unknown error',
       });
       throw error;
     }
@@ -419,22 +438,24 @@ export class FileGenerator {
   /**
    * Generate download URL
    */
-  private async generateDownloadUrl(fileId: string, fileName: string): Promise<string> {
+  private async generateDownloadUrl(
+    fileId: string,
+    fileName: string
+  ): Promise<string> {
     try {
       // Generate public URL using Apify's key-value store URL format
       const storeId = this.keyValueStore?.id || 'default';
-      
+
       // Format: https://api.apify.com/v2/key-value-stores/{storeId}/records/{key}
       const baseUrl = 'https://api.apify.com/v2/key-value-stores';
       const downloadUrl = `${baseUrl}/${storeId}/records/${fileId}?attachment=1&filename=${encodeURIComponent(fileName)}`;
-      
-      return downloadUrl;
 
+      return downloadUrl;
     } catch (error) {
       logger.error('Failed to generate download URL', {
         fileId,
         fileName,
-        error: error instanceof Error ? error.message : 'Unknown error'
+        error: error instanceof Error ? error.message : 'Unknown error',
       });
       throw error;
     }
@@ -443,22 +464,24 @@ export class FileGenerator {
   /**
    * Update file access statistics
    */
-  private async updateAccessStats(fileId: string, metadata: FileMetadata): Promise<void> {
+  private async updateAccessStats(
+    fileId: string,
+    metadata: FileMetadata
+  ): Promise<void> {
     try {
       const updatedMetadata = {
         ...metadata,
         downloadCount: metadata.downloadCount + 1,
-        lastAccessed: new Date().toISOString()
+        lastAccessed: new Date().toISOString(),
       };
 
       await this.keyValueStore.setValue(`${fileId}_metadata`, updatedMetadata, {
-        contentType: 'application/json'
+        contentType: 'application/json',
       });
-
     } catch (error) {
       logger.warn('Failed to update access stats', {
         fileId,
-        error: error instanceof Error ? error.message : 'Unknown error'
+        error: error instanceof Error ? error.message : 'Unknown error',
       });
       // Don't throw - access stats are non-critical
     }
@@ -485,11 +508,14 @@ export class FileGenerator {
                 if (currentLine) {
                   const cols = currentLine.split(',').length;
                   if (cols !== headerCols) {
-                    logger.warn('CSV validation warning: inconsistent column count', {
-                      headerCols,
-                      rowCols: cols,
-                      row: i
-                    });
+                    logger.warn(
+                      'CSV validation warning: inconsistent column count',
+                      {
+                        headerCols,
+                        rowCols: cols,
+                        row: i,
+                      }
+                    );
                   }
                 }
               }
@@ -502,7 +528,7 @@ export class FileGenerator {
     } catch (error) {
       logger.error('File content validation failed', {
         format,
-        error: error instanceof Error ? error.message : 'Unknown error'
+        error: error instanceof Error ? error.message : 'Unknown error',
       });
       return false;
     }
@@ -521,7 +547,7 @@ export class FileGenerator {
     // since Apify KV store doesn't provide list/stats functionality
     return {
       totalFiles: 0,
-      totalSize: 0
+      totalSize: 0,
     };
   }
 }

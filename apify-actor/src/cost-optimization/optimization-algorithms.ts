@@ -3,7 +3,9 @@
  * Advanced algorithms for dynamic proxy selection, request routing, and cost efficiency
  */
 
-import { log } from '@apify/log';
+import { Log } from '@apify/log';
+
+const log = new Log();
 import {
   CostOptimizationConfig,
   ProxySelectionStrategy,
@@ -11,7 +13,10 @@ import {
   CacheOptimizationMetrics,
   BatchProcessingMetrics,
   CostOptimization,
-  RealTimeCostMetrics
+  RealTimeCostMetrics,
+  CacheOptimizationAction,
+  OptimizationRecommendation,
+  OptimizationAction,
 } from './interfaces';
 
 export interface OptimizationContext {
@@ -86,46 +91,28 @@ export interface TimeConstraints {
   urgency: 'low' | 'medium' | 'high' | 'critical';
 }
 
-export interface OptimizationRecommendation {
-  id: string;
-  type: 'proxy_selection' | 'request_routing' | 'cache_optimization' | 'batch_processing' | 'rate_limiting';
-  confidence: number; // 0.0 to 1.0
-  expectedSavings: number; // USD
-  expectedSavingsPercentage: number;
-  implementationCost: number; // USD
-  paybackTime: number; // minutes
-  riskLevel: 'low' | 'medium' | 'high';
-  description: string;
-  actionPlan: OptimizationAction[];
-}
 
-export interface OptimizationAction {
-  step: number;
-  description: string;
-  parameters: Record<string, any>;
-  expectedDuration: number; // minutes
-  rollbackPlan?: string;
-}
 
 export class CostOptimizationAlgorithms {
   private config: CostOptimizationConfig;
   private proxyStrategies: ProxySelectionStrategy[] = [];
   private historicalData: OptimizationHistoricalData;
   private lastOptimization: Date;
-  private activeOptimizations: Map<string, OptimizationRecommendation> = new Map();
+  private activeOptimizations: Map<string, OptimizationRecommendation> =
+    new Map();
 
   constructor(config: CostOptimizationConfig) {
     this.config = config;
     this.historicalData = this.initializeHistoricalData();
     this.lastOptimization = new Date();
-    
+
     this.initializeProxyStrategies();
-    
+
     log.info('CostOptimizationAlgorithms: Initialized', {
       strategiesCount: this.proxyStrategies.length,
       dynamicSelection: this.config.enableDynamicProxySelection,
       cacheOptimization: this.config.enableCacheOptimization,
-      batchProcessing: this.config.enableBatchProcessing
+      batchProcessing: this.config.enableBatchProcessing,
     });
   }
 
@@ -134,7 +121,7 @@ export class CostOptimizationAlgorithms {
       proxyPerformance: [],
       cacheHitRates: [],
       batchEfficiency: [],
-      costTrends: []
+      costTrends: [],
     };
   }
 
@@ -143,11 +130,12 @@ export class CostOptimizationAlgorithms {
       {
         id: 'cost_first',
         name: 'Cost-First Strategy',
-        description: 'Prioritize lowest cost proxies with acceptable performance',
+        description:
+          'Prioritize lowest cost proxies with acceptable performance',
         costWeight: 0.8,
         performanceWeight: 0.15,
         reliabilityWeight: 0.05,
-        enabled: true
+        enabled: true,
       },
       {
         id: 'balanced',
@@ -156,7 +144,7 @@ export class CostOptimizationAlgorithms {
         costWeight: 0.33,
         performanceWeight: 0.33,
         reliabilityWeight: 0.34,
-        enabled: true
+        enabled: true,
       },
       {
         id: 'performance_first',
@@ -165,17 +153,18 @@ export class CostOptimizationAlgorithms {
         costWeight: 0.2,
         performanceWeight: 0.4,
         reliabilityWeight: 0.4,
-        enabled: true
+        enabled: true,
       },
       {
         id: 'adaptive',
         name: 'Adaptive Strategy',
-        description: 'Dynamic weighting based on current budget and time constraints',
+        description:
+          'Dynamic weighting based on current budget and time constraints',
         costWeight: 0.5, // Will be adjusted dynamically
         performanceWeight: 0.3,
         reliabilityWeight: 0.2,
-        enabled: this.config.enablePredictiveScaling
-      }
+        enabled: this.config.enablePredictiveScaling,
+      },
     ];
   }
 
@@ -193,20 +182,31 @@ export class CostOptimizationAlgorithms {
     costImpact: number;
     performanceImpact: number;
   } {
-    log.debug('CostOptimizationAlgorithms: Selecting optimal proxy', { platform });
+    log.debug('CostOptimizationAlgorithms: Selecting optimal proxy', {
+      platform,
+    });
 
     const analysis = this.analyzeProxyOptions(platform, context);
     const strategy = this.selectBestStrategy(context);
-    
-    const datacenterScore = this.calculateProxyScore(analysis.datacenter, strategy);
-    const residentialScore = this.calculateProxyScore(analysis.residential, strategy);
 
-    const selected = datacenterScore >= residentialScore ? 'datacenter' : 'residential';
-    const selectedAnalysis = selected === 'datacenter' ? analysis.datacenter : analysis.residential;
-    const alternativeAnalysis = selected === 'datacenter' ? analysis.residential : analysis.datacenter;
+    const datacenterScore = this.calculateProxyScore(
+      analysis.datacenter,
+      strategy
+    );
+    const residentialScore = this.calculateProxyScore(
+      analysis.residential,
+      strategy
+    );
+
+    const selected =
+      datacenterScore >= residentialScore ? 'datacenter' : 'residential';
+    const selectedAnalysis =
+      selected === 'datacenter' ? analysis.datacenter : analysis.residential;
+    const alternativeAnalysis =
+      selected === 'datacenter' ? analysis.residential : analysis.datacenter;
 
     const reasoning: string[] = [];
-    
+
     if (selected === 'datacenter') {
       reasoning.push('Datacenter proxy selected for cost efficiency');
       if (selectedAnalysis.successRate < 0.8) {
@@ -214,20 +214,28 @@ export class CostOptimizationAlgorithms {
       }
     } else {
       reasoning.push('Residential proxy selected for reliability');
-      if (context.currentMetrics.currentTotalCost / this.config.maxBudget > 0.7) {
-        reasoning.push('High budget utilization - consider datacenter for cost savings');
+      if (
+        context.currentMetrics.currentTotalCost / this.config.maxBudget >
+        0.7
+      ) {
+        reasoning.push(
+          'High budget utilization - consider datacenter for cost savings'
+        );
       }
     }
 
-    const costImpact = selectedAnalysis.avgCostPerRequest - alternativeAnalysis.avgCostPerRequest;
-    const performanceImpact = selectedAnalysis.avgResponseTime - alternativeAnalysis.avgResponseTime;
+    const costImpact =
+      selectedAnalysis.avgCostPerRequest -
+      alternativeAnalysis.avgCostPerRequest;
+    const performanceImpact =
+      selectedAnalysis.avgResponseTime - alternativeAnalysis.avgResponseTime;
 
     return {
       proxyType: selected,
       confidence: Math.max(datacenterScore, residentialScore),
       reasoning,
       costImpact,
-      performanceImpact
+      performanceImpact,
     };
   }
 
@@ -239,16 +247,24 @@ export class CostOptimizationAlgorithms {
     residential: ProxyCostAnalysis;
   } {
     const recentPerformance = this.historicalData.proxyPerformance.filter(
-      p => p.platform === platform && 
-      (Date.now() - p.timestamp.getTime()) < 3600000 // Last hour
+      p =>
+        p.platform === platform && Date.now() - p.timestamp.getTime() < 3600000 // Last hour
     );
 
-    const datacenterPerf = recentPerformance.filter(p => p.proxyType === 'datacenter');
-    const residentialPerf = recentPerformance.filter(p => p.proxyType === 'residential');
+    const datacenterPerf = recentPerformance.filter(
+      p => p.proxyType === 'datacenter'
+    );
+    const residentialPerf = recentPerformance.filter(
+      p => p.proxyType === 'residential'
+    );
 
     return {
       datacenter: this.analyzeProxyType('datacenter', datacenterPerf, context),
-      residential: this.analyzeProxyType('residential', residentialPerf, context)
+      residential: this.analyzeProxyType(
+        'residential',
+        residentialPerf,
+        context
+      ),
     };
   }
 
@@ -257,31 +273,37 @@ export class CostOptimizationAlgorithms {
     performance: ProxyPerformanceHistory[],
     context: OptimizationContext
   ): ProxyCostAnalysis {
-    const baseCost = proxyType === 'datacenter' 
-      ? this.config.datacenterCostPerRequest 
-      : this.config.residentialCostPerRequest;
+    const baseCost =
+      proxyType === 'datacenter'
+        ? this.config.datacenterCostPerRequest
+        : this.config.residentialCostPerRequest;
 
     let successRate = proxyType === 'datacenter' ? 0.85 : 0.95; // Default assumptions
     let avgResponseTime = proxyType === 'datacenter' ? 2000 : 1500;
     let reliabilityScore = proxyType === 'datacenter' ? 0.8 : 0.95;
 
     if (performance.length > 0) {
-      successRate = performance.reduce((sum, p) => sum + p.successRate, 0) / performance.length;
-      avgResponseTime = performance.reduce((sum, p) => sum + p.avgResponseTime, 0) / performance.length;
-      reliabilityScore = performance.reduce((sum, p) => sum + p.reliabilityScore, 0) / performance.length;
+      successRate =
+        performance.reduce((sum, p) => sum + p.successRate, 0) /
+        performance.length;
+      avgResponseTime =
+        performance.reduce((sum, p) => sum + p.avgResponseTime, 0) /
+        performance.length;
+      reliabilityScore =
+        performance.reduce((sum, p) => sum + p.reliabilityScore, 0) /
+        performance.length;
     }
 
     const errorRate = 1 - successRate;
     const costEfficiency = successRate > 0 ? baseCost / successRate : Infinity;
-    const performanceScore = Math.max(0, 1 - (avgResponseTime / 10000)); // Normalized to 0-1
-    
+    const performanceScore = Math.max(0, 1 - avgResponseTime / 10000); // Normalized to 0-1
+
     // Weighted overall score
-    const overallScore = (
-      (successRate * 0.4) +
-      (reliabilityScore * 0.3) +
-      (performanceScore * 0.2) +
-      ((1 - (baseCost / this.config.residentialCostPerRequest)) * 0.1)
-    );
+    const overallScore =
+      successRate * 0.4 +
+      reliabilityScore * 0.3 +
+      performanceScore * 0.2 +
+      (1 - baseCost / this.config.residentialCostPerRequest) * 0.1;
 
     return {
       proxyType,
@@ -296,16 +318,21 @@ export class CostOptimizationAlgorithms {
       reliabilityScore,
       overallScore,
       recommended: false, // Will be set by selection algorithm
-      reasoning: []
+      reasoning: [],
     };
   }
 
-  private selectBestStrategy(context: OptimizationContext): ProxySelectionStrategy {
-    const budgetUtilization = context.currentMetrics.currentTotalCost / this.config.maxBudget;
+  private selectBestStrategy(
+    context: OptimizationContext
+  ): ProxySelectionStrategy {
+    const budgetUtilization =
+      context.currentMetrics.currentTotalCost / this.config.maxBudget;
     const urgency = context.timeConstraints.urgency;
 
     // Adaptive strategy adjustment
-    const adaptiveStrategy = this.proxyStrategies.find(s => s.id === 'adaptive');
+    const adaptiveStrategy = this.proxyStrategies.find(
+      s => s.id === 'adaptive'
+    );
     if (adaptiveStrategy && this.config.enablePredictiveScaling) {
       // Adjust weights based on context
       if (budgetUtilization > 0.8 || urgency === 'critical') {
@@ -317,29 +344,42 @@ export class CostOptimizationAlgorithms {
         adaptiveStrategy.performanceWeight = 0.4;
         adaptiveStrategy.reliabilityWeight = 0.3;
       }
-      
+
       return adaptiveStrategy;
     }
 
     // Select best strategy based on budget utilization
     if (budgetUtilization > 0.7) {
-      return this.proxyStrategies.find(s => s.id === 'cost_first') || this.proxyStrategies[0];
+      return (
+        this.proxyStrategies.find(s => s.id === 'cost_first') ||
+        this.proxyStrategies[0]
+      );
     } else if (budgetUtilization < 0.3) {
-      return this.proxyStrategies.find(s => s.id === 'performance_first') || this.proxyStrategies[0];
+      return (
+        this.proxyStrategies.find(s => s.id === 'performance_first') ||
+        this.proxyStrategies[0]
+      );
     } else {
-      return this.proxyStrategies.find(s => s.id === 'balanced') || this.proxyStrategies[0];
+      return (
+        this.proxyStrategies.find(s => s.id === 'balanced') ||
+        this.proxyStrategies[0]
+      );
     }
   }
 
-  private calculateProxyScore(analysis: ProxyCostAnalysis, strategy: ProxySelectionStrategy): number {
-    const costScore = 1 - (analysis.avgCostPerRequest / this.config.residentialCostPerRequest);
+  private calculateProxyScore(
+    analysis: ProxyCostAnalysis,
+    strategy: ProxySelectionStrategy
+  ): number {
+    const costScore =
+      1 - analysis.avgCostPerRequest / this.config.residentialCostPerRequest;
     const performanceScore = analysis.performanceScore;
     const reliabilityScore = analysis.reliabilityScore;
 
     return (
-      (costScore * strategy.costWeight) +
-      (performanceScore * strategy.performanceWeight) +
-      (reliabilityScore * strategy.reliabilityWeight)
+      costScore * strategy.costWeight +
+      performanceScore * strategy.performanceWeight +
+      reliabilityScore * strategy.reliabilityWeight
     );
   }
 
@@ -352,7 +392,7 @@ export class CostOptimizationAlgorithms {
     context: OptimizationContext
   ): RequestRoutingPlan {
     log.debug('CostOptimizationAlgorithms: Optimizing request routing', {
-      requestCount: requests.length
+      requestCount: requests.length,
     });
 
     const plan: RequestRoutingPlan = {
@@ -360,17 +400,20 @@ export class CostOptimizationAlgorithms {
       estimatedTotalCost: 0,
       estimatedDuration: 0,
       costSavings: 0,
-      efficiencyGain: 0
+      efficiencyGain: 0,
     };
 
     // Group requests by platform and priority
     const requestGroups = this.groupRequestsForOptimalRouting(requests);
-    
+
     for (const group of requestGroups) {
       const route = this.calculateOptimalRoute(group, context);
       plan.routes.push(route);
       plan.estimatedTotalCost += route.estimatedCost;
-      plan.estimatedDuration = Math.max(plan.estimatedDuration, route.estimatedDuration);
+      plan.estimatedDuration = Math.max(
+        plan.estimatedDuration,
+        route.estimatedDuration
+      );
     }
 
     // Calculate savings compared to naive routing
@@ -381,7 +424,9 @@ export class CostOptimizationAlgorithms {
     return plan;
   }
 
-  private groupRequestsForOptimalRouting(requests: RequestRoutingInput[]): RequestGroup[] {
+  private groupRequestsForOptimalRouting(
+    requests: RequestRoutingInput[]
+  ): RequestGroup[] {
     const groups = new Map<string, RequestRoutingInput[]>();
 
     for (const request of requests) {
@@ -398,25 +443,33 @@ export class CostOptimizationAlgorithms {
         platform: platform as 'google' | 'yelp',
         priority: priority as 'low' | 'medium' | 'high',
         requests: reqs,
-        size: reqs.length
+        size: reqs.length,
       };
     });
   }
 
-  private calculateOptimalRoute(group: RequestGroup, context: OptimizationContext): RequestRoute {
+  private calculateOptimalRoute(
+    group: RequestGroup,
+    context: OptimizationContext
+  ): RequestRoute {
     const proxySelection = this.selectOptimalProxy(group.platform, context);
-    
-    // Calculate batch size for optimal cost efficiency
-    const optimalBatchSize = this.calculateOptimalBatchSize(group.size, group.platform);
-    const batchCount = Math.ceil(group.size / optimalBatchSize);
-    
-    const estimatedCost = group.size * (
-      proxySelection.proxyType === 'datacenter' 
-        ? this.config.datacenterCostPerRequest 
-        : this.config.residentialCostPerRequest
-    );
 
-    const estimatedDuration = batchCount * this.estimateBatchProcessingTime(optimalBatchSize, group.platform);
+    // Calculate batch size for optimal cost efficiency
+    const optimalBatchSize = this.calculateOptimalBatchSize(
+      group.size,
+      group.platform
+    );
+    const batchCount = Math.ceil(group.size / optimalBatchSize);
+
+    const estimatedCost =
+      group.size *
+      (proxySelection.proxyType === 'datacenter'
+        ? this.config.datacenterCostPerRequest
+        : this.config.residentialCostPerRequest);
+
+    const estimatedDuration =
+      batchCount *
+      this.estimateBatchProcessingTime(optimalBatchSize, group.platform);
 
     return {
       groupId: `${group.platform}_${group.priority}`,
@@ -428,7 +481,7 @@ export class CostOptimizationAlgorithms {
       estimatedCost,
       estimatedDuration,
       confidence: proxySelection.confidence,
-      reasoning: proxySelection.reasoning
+      reasoning: proxySelection.reasoning,
     };
   }
 
@@ -451,10 +504,10 @@ export class CostOptimizationAlgorithms {
         description: 'Increase cache size to improve hit rate',
         parameters: {
           sizeMultiplier: 1.5,
-          ttlIncrease: 1.2
+          ttlIncrease: 1.2,
         },
         expectedSavings: currentMetrics.totalCostSavings * 0.3,
-        confidence: 0.8
+        confidence: 0.8,
       });
     }
 
@@ -466,10 +519,10 @@ export class CostOptimizationAlgorithms {
         parameters: {
           keyStrategy: 'normalized',
           includeLocation: true,
-          includeCategory: true
+          includeCategory: true,
         },
         expectedSavings: currentMetrics.totalCostSavings * 0.2,
-        confidence: 0.75
+        confidence: 0.75,
       });
     }
 
@@ -481,27 +534,33 @@ export class CostOptimizationAlgorithms {
         parameters: {
           compressionEnabled: true,
           evictionStrategy: 'lru',
-          backgroundCleanup: true
+          backgroundCleanup: true,
         },
         expectedSavings: currentMetrics.totalCostSavings * 0.1,
-        confidence: 0.9
+        confidence: 0.9,
       });
     }
 
-    const totalExpectedSavings = recommendations.reduce((sum, rec) => sum + rec.expectedSavings, 0);
+    const totalExpectedSavings = recommendations.reduce(
+      (sum, rec) => sum + rec.expectedSavings,
+      0
+    );
 
     return {
       currentMetrics,
       recommendations,
       totalExpectedSavings,
-      implementationPriority: this.prioritizeCacheOptimizations(recommendations),
-      estimatedImplementationTime: recommendations.length * 5 // 5 minutes per optimization
+      implementationPriority:
+        this.prioritizeCacheOptimizations(recommendations),
+      estimatedImplementationTime: recommendations.length * 5, // 5 minutes per optimization
     };
   }
 
-  private analyzeCachePerformance(context: OptimizationContext): CacheOptimizationMetrics {
+  private analyzeCachePerformance(
+    context: OptimizationContext
+  ): CacheOptimizationMetrics {
     const recentCacheData = this.historicalData.cacheHitRates.filter(
-      c => (Date.now() - c.timestamp.getTime()) < 3600000 // Last hour
+      c => Date.now() - c.timestamp.getTime() < 3600000 // Last hour
     );
 
     if (recentCacheData.length === 0) {
@@ -518,27 +577,38 @@ export class CostOptimizationAlgorithms {
         cacheEfficiency: 0.5,
         memoryUtilization: 0.5,
         optimizationRecommendations: [],
-        potentialSavings: 0
+        potentialSavings: 0,
       };
     }
 
-    const totalRequests = recentCacheData.reduce((sum, c) => sum + (c.hitRate + c.missRate), 0);
+    const totalRequests = recentCacheData.reduce(
+      (sum, c) => sum + (c.hitRate + c.missRate),
+      0
+    );
     const totalHits = recentCacheData.reduce((sum, c) => sum + c.hitRate, 0);
-    const totalSavings = recentCacheData.reduce((sum, c) => sum + c.costSavings, 0);
+    const totalSavings = recentCacheData.reduce(
+      (sum, c) => sum + c.costSavings,
+      0
+    );
 
     return {
       cacheHitRate: totalRequests > 0 ? totalHits / totalRequests : 0,
-      cacheMissRate: totalRequests > 0 ? (totalRequests - totalHits) / totalRequests : 0,
+      cacheMissRate:
+        totalRequests > 0 ? (totalRequests - totalHits) / totalRequests : 0,
       totalCacheRequests: totalRequests,
       cacheHits: totalHits,
       cacheMisses: totalRequests - totalHits,
       totalCostSavings: totalSavings,
       requestsSaved: totalHits,
       avgCostSavedPerHit: totalHits > 0 ? totalSavings / totalHits : 0,
-      cacheEfficiency: totalRequests > 0 ? totalSavings / (totalRequests * this.config.datacenterCostPerRequest) : 0,
+      cacheEfficiency:
+        totalRequests > 0
+          ? totalSavings /
+            (totalRequests * this.config.datacenterCostPerRequest)
+          : 0,
       memoryUtilization: 0.7, // Would be measured from actual cache implementation
       optimizationRecommendations: [],
-      potentialSavings: totalSavings * 0.3 // 30% improvement potential
+      potentialSavings: totalSavings * 0.3, // 30% improvement potential
     };
   }
 
@@ -553,17 +623,31 @@ export class CostOptimizationAlgorithms {
   ): BatchOptimizationRecommendation {
     log.debug('CostOptimizationAlgorithms: Optimizing batch processing', {
       requestCount,
-      platform
+      platform,
     });
 
     const currentBatchSize = this.config.enableBatchProcessing ? 50 : 1; // Default batch size
-    const optimalBatchSize = this.calculateOptimalBatchSize(requestCount, platform);
-    
-    const currentMetrics = this.analyzeBatchEfficiency(currentBatchSize, platform, context);
-    const optimizedMetrics = this.analyzeBatchEfficiency(optimalBatchSize, platform, context);
+    const optimalBatchSize = this.calculateOptimalBatchSize(
+      requestCount,
+      platform
+    );
 
-    const costSavings = currentMetrics.costPerItem - optimizedMetrics.costPerItem;
-    const timeSavings = currentMetrics.avgItemProcessingTime - optimizedMetrics.avgItemProcessingTime;
+    const currentMetrics = this.analyzeBatchEfficiency(
+      currentBatchSize,
+      platform,
+      context
+    );
+    const optimizedMetrics = this.analyzeBatchEfficiency(
+      optimalBatchSize,
+      platform,
+      context
+    );
+
+    const costSavings =
+      currentMetrics.costPerItem - optimizedMetrics.costPerItem;
+    const timeSavings =
+      currentMetrics.avgItemProcessingTime -
+      optimizedMetrics.avgItemProcessingTime;
 
     return {
       currentBatchSize,
@@ -574,25 +658,54 @@ export class CostOptimizationAlgorithms {
       timeSavingsPerItem: timeSavings,
       totalCostSavings: costSavings * requestCount,
       totalTimeSavings: timeSavings * requestCount,
-      confidence: this.calculateBatchOptimizationConfidence(platform, requestCount),
-      reasoning: this.generateBatchOptimizationReasoning(currentBatchSize, optimalBatchSize, platform)
+      confidence: this.calculateBatchOptimizationConfidence(
+        platform,
+        requestCount
+      ),
+      reasoning: this.generateBatchOptimizationReasoning(
+        currentBatchSize,
+        optimalBatchSize,
+        platform
+      ),
     };
   }
 
-  private calculateOptimalBatchSize(requestCount: number, platform: 'google' | 'yelp'): number {
+  private calculateOptimalBatchSize(
+    requestCount: number,
+    platform: 'google' | 'yelp'
+  ): number {
     // Base batch size on platform characteristics
     const baseBatchSize = platform === 'google' ? 30 : 40; // Google is more sensitive to batch sizes
-    
+
     // Adjust based on total request count
     const scaleFactor = Math.min(2.0, Math.max(0.5, requestCount / 1000));
-    
+
     // Platform-specific optimizations
     const platformMultiplier = platform === 'google' ? 0.8 : 1.0;
-    
-    const optimalSize = Math.round(baseBatchSize * scaleFactor * platformMultiplier);
-    
+
+    const optimalSize = Math.round(
+      baseBatchSize * scaleFactor * platformMultiplier
+    );
+
     // Ensure reasonable bounds
     return Math.max(10, Math.min(100, optimalSize));
+  }
+
+  private estimateBatchProcessingTime(
+    batchSize: number,
+    platform: 'google' | 'yelp'
+  ): number {
+    // Base processing time per item
+    const baseTimePerItem = platform === 'google' ? 2000 : 1800; // milliseconds
+
+    // Overhead for batch processing (logarithmic scale)
+    const batchOverhead = Math.log(batchSize) * 200;
+
+    // Calculate total batch processing time
+    const totalTime = baseTimePerItem * batchSize + batchOverhead;
+
+    // Return time in milliseconds
+    return Math.round(totalTime);
   }
 
   private analyzeBatchEfficiency(
@@ -601,23 +714,24 @@ export class CostOptimizationAlgorithms {
     context: OptimizationContext
   ): BatchProcessingMetrics {
     const recentBatchData = this.historicalData.batchEfficiency.filter(
-      b => (Date.now() - b.timestamp.getTime()) < 3600000 // Last hour
+      b => Date.now() - b.timestamp.getTime() < 3600000 // Last hour
     );
 
     // Base calculations on historical data or estimates
     const baseProcessingTime = platform === 'google' ? 2000 : 1800; // milliseconds per item
     const batchOverhead = Math.log(batchSize) * 100; // Logarithmic overhead
-    const avgBatchProcessingTime = (baseProcessingTime * batchSize) + batchOverhead;
+    const avgBatchProcessingTime =
+      baseProcessingTime * batchSize + batchOverhead;
     const avgItemProcessingTime = avgBatchProcessingTime / batchSize;
 
     // Cost calculations
     const baseCostPerRequest = this.config.datacenterCostPerRequest;
     const batchCostOverhead = batchSize > 50 ? (batchSize - 50) * 0.00001 : 0;
-    const costPerBatch = (baseCostPerRequest * batchSize) + batchCostOverhead;
+    const costPerBatch = baseCostPerRequest * batchSize + batchCostOverhead;
     const costPerItemInBatch = costPerBatch / batchSize;
 
     // Efficiency metrics
-    const successRate = Math.max(0.8, 1 - (batchSize / 1000)); // Larger batches may have lower success rates
+    const successRate = Math.max(0.8, 1 - batchSize / 1000); // Larger batches may have lower success rates
     const overheadRatio = batchOverhead / avgBatchProcessingTime;
 
     return {
@@ -626,19 +740,23 @@ export class CostOptimizationAlgorithms {
       batchProcessingEnabled: true,
       costPerBatch,
       costPerItemInBatch,
+      costPerItem: costPerItemInBatch,
       batchOverhead: batchCostOverhead,
       avgBatchProcessingTime,
       avgItemProcessingTime,
       batchSuccessRate: successRate,
-      batchSizeRecommendations: []
+      batchSizeRecommendations: [],
     };
   }
 
-  private calculateBatchOptimizationConfidence(platform: string, requestCount: number): number {
+  private calculateBatchOptimizationConfidence(
+    platform: string,
+    requestCount: number
+  ): number {
     // Higher confidence for larger request counts and well-tested platforms
     const sizeConfidence = Math.min(1.0, requestCount / 1000);
     const platformConfidence = platform === 'google' ? 0.9 : 0.85;
-    
+
     return (sizeConfidence + platformConfidence) / 2;
   }
 
@@ -648,27 +766,39 @@ export class CostOptimizationAlgorithms {
     platform: string
   ): string[] {
     const reasoning: string[] = [];
-    
+
     if (optimalSize > currentSize) {
-      reasoning.push(`Increase batch size from ${currentSize} to ${optimalSize} to reduce overhead`);
-      reasoning.push('Larger batches improve cost efficiency through reduced per-request overhead');
+      reasoning.push(
+        `Increase batch size from ${currentSize} to ${optimalSize} to reduce overhead`
+      );
+      reasoning.push(
+        'Larger batches improve cost efficiency through reduced per-request overhead'
+      );
     } else if (optimalSize < currentSize) {
-      reasoning.push(`Decrease batch size from ${currentSize} to ${optimalSize} to improve reliability`);
-      reasoning.push('Smaller batches reduce risk of batch failures and improve response times');
+      reasoning.push(
+        `Decrease batch size from ${currentSize} to ${optimalSize} to improve reliability`
+      );
+      reasoning.push(
+        'Smaller batches reduce risk of batch failures and improve response times'
+      );
     } else {
       reasoning.push('Current batch size is already optimal');
     }
-    
+
     if (platform === 'google') {
-      reasoning.push('Google Places API performs better with moderate batch sizes');
+      reasoning.push(
+        'Google Places API performs better with moderate batch sizes'
+      );
     } else {
       reasoning.push('Yelp API can handle larger batch sizes effectively');
     }
-    
+
     return reasoning;
   }
 
-  private prioritizeCacheOptimizations(recommendations: CacheOptimizationAction[]): CacheOptimizationAction[] {
+  private prioritizeCacheOptimizations(
+    recommendations: CacheOptimizationAction[]
+  ): CacheOptimizationAction[] {
     return recommendations.sort((a, b) => {
       // Sort by expected savings (descending) and confidence (descending)
       const savingsDiff = b.expectedSavings - a.expectedSavings;
@@ -680,7 +810,9 @@ export class CostOptimizationAlgorithms {
   /**
    * Generate comprehensive optimization recommendations
    */
-  public generateOptimizationRecommendations(context: OptimizationContext): OptimizationRecommendation[] {
+  public generateOptimizationRecommendations(
+    context: OptimizationContext
+  ): OptimizationRecommendation[] {
     const recommendations: OptimizationRecommendation[] = [];
 
     // Proxy optimization
@@ -719,50 +851,62 @@ export class CostOptimizationAlgorithms {
     });
   }
 
-  private analyzeProxyOptimization(context: OptimizationContext): OptimizationRecommendation | null {
-    const budgetUtilization = context.currentMetrics.currentTotalCost / this.config.maxBudget;
-    
+  private analyzeProxyOptimization(
+    context: OptimizationContext
+  ): OptimizationRecommendation | null {
+    const budgetUtilization =
+      context.currentMetrics.currentTotalCost / this.config.maxBudget;
+
     if (budgetUtilization > 0.7) {
-      const expectedSavings = context.currentMetrics.residentialRequestCost * 0.9; // 90% savings on residential costs
-      
+      const expectedSavings =
+        context.currentMetrics.residentialRequestCost * 0.9; // 90% savings on residential costs
+
       return {
         id: 'proxy_optimization',
         type: 'proxy_selection',
         confidence: 0.9,
         expectedSavings,
-        expectedSavingsPercentage: expectedSavings / context.currentMetrics.currentTotalCost,
+        expectedSavingsPercentage:
+          expectedSavings / context.currentMetrics.currentTotalCost,
         implementationCost: 0,
         paybackTime: 0,
         riskLevel: 'low',
-        description: 'Switch to datacenter proxies to reduce costs while maintaining acceptable performance',
+        description:
+          'Switch to datacenter proxies to reduce costs while maintaining acceptable performance',
         actionPlan: [
           {
             step: 1,
             description: 'Configure proxy manager to prefer datacenter proxies',
             parameters: { preferDatacenter: true, residentialThreshold: 0.1 },
             expectedDuration: 1,
-            rollbackPlan: 'Revert to previous proxy selection strategy'
-          }
-        ]
+            rollbackPlan: 'Revert to previous proxy selection strategy',
+          },
+        ],
       };
     }
 
     return null;
   }
 
-  private analyzeCacheOptimization(context: OptimizationContext): OptimizationRecommendation | null {
+  private analyzeCacheOptimization(
+    context: OptimizationContext
+  ): OptimizationRecommendation | null {
     // This would analyze cache performance and return optimization recommendations
     // Implementation would depend on actual cache metrics
     return null;
   }
 
-  private analyzeBatchOptimization(context: OptimizationContext): OptimizationRecommendation | null {
+  private analyzeBatchOptimization(
+    context: OptimizationContext
+  ): OptimizationRecommendation | null {
     // This would analyze batch processing efficiency and return optimization recommendations
     // Implementation would depend on actual batch processing metrics
     return null;
   }
 
-  private analyzeRateLimitOptimization(context: OptimizationContext): OptimizationRecommendation | null {
+  private analyzeRateLimitOptimization(
+    context: OptimizationContext
+  ): OptimizationRecommendation | null {
     if (context.currentMetrics.costVelocity > this.config.maxBudget * 0.1) {
       return {
         id: 'rate_limit_optimization',
@@ -773,19 +917,20 @@ export class CostOptimizationAlgorithms {
         implementationCost: 0,
         paybackTime: 0,
         riskLevel: 'low',
-        description: 'Implement rate limiting to control cost velocity and extend budget duration',
+        description:
+          'Implement rate limiting to control cost velocity and extend budget duration',
         actionPlan: [
           {
             step: 1,
             description: 'Apply rate limiting based on cost velocity',
-            parameters: { 
+            parameters: {
               maxRate: this.config.costOptimizedRateLimit,
-              adaptiveThreshold: true 
+              adaptiveThreshold: true,
             },
             expectedDuration: 1,
-            rollbackPlan: 'Remove rate limiting restrictions'
-          }
-        ]
+            rollbackPlan: 'Remove rate limiting restrictions',
+          },
+        ],
       };
     }
 
@@ -814,15 +959,16 @@ export class CostOptimizationAlgorithms {
     const maxAge = 24 * 60 * 60 * 1000; // 24 hours
     const cutoffTime = new Date(Date.now() - maxAge);
 
-    this.historicalData.proxyPerformance = this.historicalData.proxyPerformance.filter(
-      p => p.timestamp >= cutoffTime
-    );
-    this.historicalData.cacheHitRates = this.historicalData.cacheHitRates.filter(
-      c => c.timestamp >= cutoffTime
-    );
-    this.historicalData.batchEfficiency = this.historicalData.batchEfficiency.filter(
-      b => b.timestamp >= cutoffTime
-    );
+    this.historicalData.proxyPerformance =
+      this.historicalData.proxyPerformance.filter(
+        p => p.timestamp >= cutoffTime
+      );
+    this.historicalData.cacheHitRates =
+      this.historicalData.cacheHitRates.filter(c => c.timestamp >= cutoffTime);
+    this.historicalData.batchEfficiency =
+      this.historicalData.batchEfficiency.filter(
+        b => b.timestamp >= cutoffTime
+      );
     this.historicalData.costTrends = this.historicalData.costTrends.filter(
       t => t.timestamp >= cutoffTime
     );
@@ -840,9 +986,9 @@ export class CostOptimizationAlgorithms {
    */
   public updateConfig(newConfig: Partial<CostOptimizationConfig>): void {
     this.config = { ...this.config, ...newConfig };
-    
+
     log.info('CostOptimizationAlgorithms: Configuration updated', {
-      changes: Object.keys(newConfig)
+      changes: Object.keys(newConfig),
     });
   }
 }
@@ -882,14 +1028,6 @@ export interface RequestRoutingPlan {
   estimatedDuration: number;
   costSavings: number;
   efficiencyGain: number;
-}
-
-export interface CacheOptimizationAction {
-  type: 'expand_cache' | 'improve_keys' | 'optimize_memory';
-  description: string;
-  parameters: Record<string, any>;
-  expectedSavings: number;
-  confidence: number;
 }
 
 export interface CacheOptimizationRecommendation {

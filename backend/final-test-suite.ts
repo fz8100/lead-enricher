@@ -9,14 +9,11 @@ import path from 'path';
 import FormData from 'form-data';
 import { WebSocket } from 'ws';
 import { performance } from 'perf_hooks';
+import { DetailedTestResult, PerformanceMetrics, SecurityAssessment, TestDetails } from '../shared/types/validation.types';
+import { Job } from '../shared/types/api.types';
 
-interface TestResult {
-  testName: string;
-  category: string;
+interface TestResult extends DetailedTestResult {
   passed: boolean;
-  duration: number;
-  details: any;
-  score: number;
 }
 
 interface FinalReport {
@@ -25,8 +22,8 @@ interface FinalReport {
   totalScore: number;
   testResults: TestResult[];
   healthcareAccuracy: number;
-  performanceMetrics: any;
-  securityAssessment: any;
+  performanceMetrics: PerformanceMetrics;
+  securityAssessment: SecurityAssessment;
   deploymentReadiness: boolean;
 }
 
@@ -161,7 +158,7 @@ class FinalTestSuite {
       // Step 2: Monitor job processing
       console.log('  ⚙️ Monitoring job processing...');
       let jobCompleted = false;
-      let job: any = null;
+      let job: Job | null = null;
       let attempts = 0;
       const maxAttempts = 300; // 25 minutes timeout
 
@@ -266,10 +263,17 @@ class FinalTestSuite {
 
       let recognizedPatterns = 0;
       let totalQualityScore = 0;
-      const recognitionResults: any[] = [];
+      const recognitionResults: Array<{
+        organizationName: string;
+        expectedType: string;
+        actualMatch: boolean;
+        confidence: number;
+        rating?: number;
+        reviewCount?: number;
+      }> = [];
 
       for (const pattern of healthcarePatterns) {
-        const matchingData = enrichedData.find((item: any) => 
+        const matchingData = enrichedData.find((item: Record<string, unknown>) => 
           item.originalData && 
           item.originalData.organization_name === pattern.name
         );
@@ -361,7 +365,7 @@ class FinalTestSuite {
     try {
       // Get latest job performance data
       const jobsResponse = await axios.get(`${this.baseUrl}/api/jobs`);
-      const completedJobs = jobsResponse.data.filter((job: any) => job.status === 'completed');
+      const completedJobs = jobsResponse.data.filter((job: Job) => job.status === 'COMPLETED');
 
       if (completedJobs.length === 0) {
         throw new Error('No completed jobs for performance analysis');
@@ -460,7 +464,12 @@ class FinalTestSuite {
 
     try {
       let securityScore = 100;
-      const securityTests: any[] = [];
+      const securityTests: Array<{
+        testName: string;
+        passed: boolean;
+        details: string;
+        severity: 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
+      }> = [];
 
       // Test 1: Invalid file upload
       try {

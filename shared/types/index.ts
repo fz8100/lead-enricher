@@ -1,5 +1,6 @@
 // Re-export all shared types
 export * from './api.types';
+export * from './validation.types';
 
 // Common status types
 export type Status = 'idle' | 'loading' | 'success' | 'error';
@@ -65,23 +66,29 @@ export function isScrapingErrorCode(value: unknown): value is ScrapingErrorCode 
 }
 
 export function isApolloLeadData(obj: unknown): obj is import('./api.types').ApolloLeadData {
+  if (typeof obj !== 'object' || obj === null) {
+    return false;
+  }
+  
+  const data = obj as Record<string, unknown>;
   return (
-    typeof obj === 'object' &&
-    obj !== null &&
-    (typeof (obj as any).organization_name === 'string' || (obj as any).organization_name === undefined) &&
-    (typeof (obj as any).organization_phone === 'string' || (obj as any).organization_phone === undefined) &&
-    (typeof (obj as any).email === 'string' || (obj as any).email === undefined) &&
-    (typeof (obj as any).city === 'string' || (obj as any).city === undefined)
+    (typeof data.organization_name === 'string' || data.organization_name === undefined) &&
+    (typeof data.organization_phone === 'string' || data.organization_phone === undefined) &&
+    (typeof data.email === 'string' || data.email === undefined) &&
+    (typeof data.city === 'string' || data.city === undefined)
   );
 }
 
 export function isApiResponse<T = unknown>(obj: unknown): obj is ApiResponse<T> {
+  if (typeof obj !== 'object' || obj === null) {
+    return false;
+  }
+  
+  const response = obj as Record<string, unknown>;
   return (
-    typeof obj === 'object' &&
-    obj !== null &&
-    typeof (obj as any).success === 'boolean' &&
-    typeof (obj as any).timestamp === 'object' &&
-    (obj as any).timestamp instanceof Date
+    typeof response.success === 'boolean' &&
+    typeof response.timestamp === 'object' &&
+    response.timestamp instanceof Date
   );
 }
 

@@ -597,7 +597,7 @@ class ProductionTestSuite {
         // For testing, we'll simulate this
         datasetPushSucceeded = true;
       } catch (error) {
-        this.log.warn('Dataset push failed', { error });
+        this.log.warning('Dataset push failed', { error });
       }
 
       const duration = Date.now() - testStart;

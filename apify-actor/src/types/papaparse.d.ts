@@ -11,7 +11,10 @@ declare module 'papaparse' {
     escapeChar?: string;
     header?: boolean;
     transformHeader?: (header: string, index: number) => string;
-    dynamicTyping?: boolean | { [column: string]: boolean } | ((column: string | number) => boolean);
+    dynamicTyping?:
+      | boolean
+      | { [column: string]: boolean }
+      | ((column: string | number) => boolean);
     preview?: number;
     encoding?: string;
     worker?: boolean;
@@ -71,7 +74,10 @@ declare module 'papaparse' {
     pause(): void;
   }
 
-  function parse<T = any>(input: string | File, config?: ParseConfig): ParseResult<T>;
+  function parse<T = any>(
+    input: string | File,
+    config?: ParseConfig
+  ): ParseResult<T>;
   function unparse<T = any>(data: T[] | T[][], config?: UnparseConfig): string;
 
   const Papa: {

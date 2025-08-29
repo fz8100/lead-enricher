@@ -4,12 +4,18 @@
  */
 
 import { Actor } from 'apify';
-import { log } from '@apify/log';
+import { Log } from '@apify/log';
+
+const log = new Log();
 import { ProxyConfiguration, ProxyInfo } from 'apify';
 import { CostTracker } from './cost-tracker';
 import { SessionManager } from './session-manager';
 import { DetectionPatterns } from './detection-patterns';
-import { ProxyConfig, ScrapingSession, CostMetrics } from '../types/actor.types';
+import {
+  ProxyConfig,
+  ScrapingSession,
+  CostMetrics,
+} from '../types/actor.types';
 
 export interface ProxyManagerConfig {
   useDatacenterFirst: boolean;
@@ -60,14 +66,14 @@ export class ProxyManager {
       maxConcurrentSessions: 5,
       proxyRotationInterval: 10,
       healthCheckInterval: 30,
-      ...config
+      ...config,
     };
 
     this.costTracker = new CostTracker(config.maxCostThreshold);
     this.sessionManager = new SessionManager({
       maxSessions: config.maxConcurrentSessions || 5,
       sessionDuration: (config.proxyRotationInterval || 10) * 60 * 1000,
-      enableCookiePersistence: config.sessionPersistence
+      enableCookiePersistence: config.sessionPersistence,
     });
     this.detectionPatterns = new DetectionPatterns();
 
@@ -81,19 +87,18 @@ export class ProxyManager {
     try {
       // Start with datacenter proxies for cost efficiency
       await this.initializeProxyConfiguration('datacenter');
-      
+
       // Start health monitoring
       this.startHealthMonitoring();
 
       log.info('ProxyManager: Initialized with datacenter proxies', {
         maxCost: this.config.maxCostThreshold,
         sessionPersistence: this.config.sessionPersistence,
-        escalationEnabled: this.config.escalateToResidential
+        escalationEnabled: this.config.escalateToResidential,
       });
-
     } catch (error) {
       log.error('ProxyManager: Initialization failed', {
-        error: error instanceof Error ? error.message : 'Unknown error'
+        error: error instanceof Error ? error.message : 'Unknown error',
       });
       throw error;
     }
@@ -102,22 +107,23 @@ export class ProxyManager {
   /**
    * Initialize proxy configuration for specific type
    */
-  private async initializeProxyConfiguration(type: 'datacenter' | 'residential'): Promise<void> {
-    const groups = type === 'datacenter' 
-      ? ['DATACENTER'] 
-      : this.config.groups || ['RESIDENTIAL'];
+  private async initializeProxyConfiguration(
+    type: 'datacenter' | 'residential'
+  ): Promise<void> {
+    const groups =
+      type === 'datacenter'
+        ? ['DATACENTER']
+        : this.config.groups || ['RESIDENTIAL'];
 
     this.proxyConfiguration = await Actor.createProxyConfiguration({
       groups,
-      country: this.config.country,
-      session: this.config.session
     });
 
     this.currentProxyType = type;
 
     log.info(`ProxyManager: Configured ${type} proxies`, {
       groups,
-      country: this.config.country
+      country: this.config.country,
     });
   }
 
@@ -147,26 +153,19 @@ export class ProxyManager {
         platform,
         proxyType: this.currentProxyType,
         sessionId: session.id,
-        proxyUrl: this.maskProxyUrl(proxyUrl)
+        proxyUrl: this.maskProxyUrl(proxyUrl),
       });
 
       return {
         url: proxyUrl,
-        groups: this.proxyConfiguration.groups,
-        password: this.proxyConfiguration.password,
-        username: this.proxyConfiguration.username,
-        hostname: this.proxyConfiguration.hostname,
-        port: this.proxyConfiguration.port,
-        country: this.proxyConfiguration.countryCode,
-        session: session.id
-      };
-
+        session: session.id,
+      } as unknown as ProxyInfo;
     } catch (error) {
       log.error('ProxyManager: Failed to get proxy', {
         platform,
-        error: error instanceof Error ? error.message : 'Unknown error'
+        error: error instanceof Error ? error.message : 'Unknown error',
       });
-      
+
       // Try fallback proxy if available
       return await this.getFallbackProxy(platform);
     }
@@ -176,20 +175,24 @@ export class ProxyManager {
    * Report request result for proxy health tracking
    */
   public async reportRequestResult(
-    proxyUrl: string, 
-    success: boolean, 
-    responseTime: number, 
+    proxyUrl: string,
+    success: boolean,
+    responseTime: number,
     error?: string
   ): Promise<void> {
-    const metrics = this.healthMetrics.get(proxyUrl) || this.initializeHealthMetrics(proxyUrl);
-    
+    const metrics =
+      this.healthMetrics.get(proxyUrl) ||
+      this.initializeHealthMetrics(proxyUrl);
+
     // Update success rate
     const totalRequests = metrics.successRate + metrics.errorRate + 1;
     if (success) {
-      metrics.successRate = ((metrics.successRate * (totalRequests - 1)) + 1) / totalRequests;
+      metrics.successRate =
+        (metrics.successRate * (totalRequests - 1) + 1) / totalRequests;
       metrics.consecutiveFailures = 0;
     } else {
-      metrics.errorRate = ((metrics.errorRate * (totalRequests - 1)) + 1) / totalRequests;
+      metrics.errorRate =
+        (metrics.errorRate * (totalRequests - 1) + 1) / totalRequests;
       metrics.consecutiveFailures++;
     }
 
@@ -201,17 +204,20 @@ export class ProxyManager {
     if (error && this.detectionPatterns.isBlockingDetected(error)) {
       metrics.isBlocked = true;
       this.blockedProxies.add(proxyUrl);
-      
-      log.warn('ProxyManager: Proxy blocked detected', {
+
+      log.warning('ProxyManager: Proxy blocked detected', {
         proxyUrl: this.maskProxyUrl(proxyUrl),
         error,
-        consecutiveFailures: metrics.consecutiveFailures
+        consecutiveFailures: metrics.consecutiveFailures,
       });
     }
 
     // Update cost efficiency
-    const costPerRequest = this.costTracker.getCostPerRequest(this.currentProxyType);
-    metrics.costEfficiency = success && costPerRequest > 0 ? 1 / costPerRequest : 0;
+    const costPerRequest = this.costTracker.getCostPerRequest(
+      this.currentProxyType
+    );
+    metrics.costEfficiency =
+      success && costPerRequest > 0 ? 1 / costPerRequest : 0;
 
     this.healthMetrics.set(proxyUrl, metrics);
 
@@ -222,8 +228,14 @@ export class ProxyManager {
   /**
    * Check if we should escalate to residential proxies
    */
-  private async shouldEscalateToResidential(): Promise<{ escalate: boolean; reason: string }> {
-    if (!this.config.escalateToResidential || this.currentProxyType === 'residential') {
+  private async shouldEscalateToResidential(): Promise<{
+    escalate: boolean;
+    reason: string;
+  }> {
+    if (
+      !this.config.escalateToResidential ||
+      this.currentProxyType === 'residential'
+    ) {
       return { escalate: false, reason: '' };
     }
 
@@ -236,26 +248,36 @@ export class ProxyManager {
     // Check blocked proxy percentage
     const totalProxies = this.healthMetrics.size;
     const blockedCount = this.blockedProxies.size;
-    const blockedPercentage = totalProxies > 0 ? blockedCount / totalProxies : 0;
+    const blockedPercentage =
+      totalProxies > 0 ? blockedCount / totalProxies : 0;
 
-    if (blockedPercentage > 0.5) { // 50% of proxies blocked
+    if (blockedPercentage > 0.5) {
+      // 50% of proxies blocked
       return { escalate: true, reason: 'High proxy blocking rate' };
     }
 
     // Check overall success rate
     let totalSuccessRate = 0;
     let proxyCount = 0;
-    
+
     for (const metrics of this.healthMetrics.values()) {
-      if (metrics.lastUsed && (Date.now() - metrics.lastUsed.getTime()) < 300000) { // Last 5 minutes
+      if (
+        metrics.lastUsed &&
+        Date.now() - metrics.lastUsed.getTime() < 300000
+      ) {
+        // Last 5 minutes
         totalSuccessRate += metrics.successRate;
         proxyCount++;
       }
     }
 
     const avgSuccessRate = proxyCount > 0 ? totalSuccessRate / proxyCount : 1;
-    if (avgSuccessRate < 0.3) { // Less than 30% success rate
-      return { escalate: true, reason: 'Low success rate with datacenter proxies' };
+    if (avgSuccessRate < 0.3) {
+      // Less than 30% success rate
+      return {
+        escalate: true,
+        reason: 'Low success rate with datacenter proxies',
+      };
     }
 
     return { escalate: false, reason: '' };
@@ -270,36 +292,35 @@ export class ProxyManager {
     }
 
     const previousProxy = this.currentProxyType;
-    
+
     try {
       await this.initializeProxyConfiguration('residential');
-      
+
       // Clear blocked proxies as we're switching proxy type
       this.blockedProxies.clear();
-      
+
       // Calculate cost impact
       const costImpact = this.costTracker.getEscalationCostImpact();
-      
+
       const escalationResult: ProxyEscalationResult = {
         escalated: true,
         reason,
         previousProxy,
         newProxy: 'residential',
-        costImpact
+        costImpact,
       };
-      
+
       this.escalationHistory.push(escalationResult);
 
       log.info('ProxyManager: Escalated to residential proxies', {
         reason,
         costImpact: `+$${costImpact.toFixed(4)} per request`,
-        totalEscalations: this.escalationHistory.length
+        totalEscalations: this.escalationHistory.length,
       });
-
     } catch (error) {
       log.error('ProxyManager: Failed to escalate to residential proxies', {
         reason,
-        error: error instanceof Error ? error.message : 'Unknown error'
+        error: error instanceof Error ? error.message : 'Unknown error',
       });
       throw error;
     }
@@ -308,37 +329,31 @@ export class ProxyManager {
   /**
    * Get fallback proxy in case of failure
    */
-  private async getFallbackProxy(platform: 'google' | 'yelp'): Promise<ProxyInfo> {
+  private async getFallbackProxy(
+    platform: 'google' | 'yelp'
+  ): Promise<ProxyInfo> {
     try {
       // Try to create a new proxy configuration
       const fallbackConfig = await Actor.createProxyConfiguration({
         groups: ['DATACENTER', 'RESIDENTIAL'],
-        country: this.config.country
       });
 
       const session = await this.sessionManager.getSession(platform, true); // Force new session
       const proxyUrl = await fallbackConfig.newUrl(session.id);
 
-      log.warn('ProxyManager: Using fallback proxy', {
+      log.warning('ProxyManager: Using fallback proxy', {
         platform,
-        sessionId: session.id
+        sessionId: session.id,
       });
 
       return {
         url: proxyUrl,
-        groups: fallbackConfig.groups,
-        password: fallbackConfig.password,
-        username: fallbackConfig.username,
-        hostname: fallbackConfig.hostname,
-        port: fallbackConfig.port,
-        country: fallbackConfig.countryCode,
-        session: session.id
-      };
-
+        session: session.id,
+      } as unknown as ProxyInfo;
     } catch (error) {
       log.error('ProxyManager: Fallback proxy failed', {
         platform,
-        error: error instanceof Error ? error.message : 'Unknown error'
+        error: error instanceof Error ? error.message : 'Unknown error',
       });
       throw error;
     }
@@ -352,9 +367,12 @@ export class ProxyManager {
       clearInterval(this.healthCheckInterval);
     }
 
-    this.healthCheckInterval = setInterval(() => {
-      this.performHealthCheck();
-    }, (this.config.healthCheckInterval || 30) * 1000);
+    this.healthCheckInterval = setInterval(
+      () => {
+        this.performHealthCheck();
+      },
+      (this.config.healthCheckInterval || 30) * 1000
+    );
   }
 
   /**
@@ -363,24 +381,28 @@ export class ProxyManager {
   private performHealthCheck(): void {
     const now = Date.now();
     const staleThreshold = 10 * 60 * 1000; // 10 minutes
-    
+
     // Clean up stale metrics
     for (const [proxyUrl, metrics] of this.healthMetrics.entries()) {
-      if (metrics.lastUsed && (now - metrics.lastUsed.getTime()) > staleThreshold) {
+      if (
+        metrics.lastUsed &&
+        now - metrics.lastUsed.getTime() > staleThreshold
+      ) {
         this.healthMetrics.delete(proxyUrl);
         this.blockedProxies.delete(proxyUrl);
       }
     }
 
     // Log health summary
-    const healthyProxies = Array.from(this.healthMetrics.values())
-      .filter(m => !m.isBlocked && m.successRate > 0.5).length;
-    
+    const healthyProxies = Array.from(this.healthMetrics.values()).filter(
+      m => !m.isBlocked && m.successRate > 0.5
+    ).length;
+
     log.debug('ProxyManager: Health check completed', {
       totalProxies: this.healthMetrics.size,
       healthyProxies,
       blockedProxies: this.blockedProxies.size,
-      currentType: this.currentProxyType
+      currentType: this.currentProxyType,
     });
   }
 
@@ -396,7 +418,7 @@ export class ProxyManager {
       lastUsed: new Date(),
       consecutiveFailures: 0,
       isBlocked: false,
-      costEfficiency: 0
+      costEfficiency: 0,
     };
   }
 
@@ -435,19 +457,30 @@ export class ProxyManager {
     escalationHistory: number;
   } {
     const metrics = Array.from(this.healthMetrics.values());
-    const healthyProxies = metrics.filter(m => !m.isBlocked && m.successRate > 0.5).length;
-    const avgSuccessRate = metrics.length > 0 
-      ? metrics.reduce((sum, m) => sum + m.successRate, 0) / metrics.length 
-      : 0;
-    const avgResponseTime = metrics.length > 0 
-      ? metrics.reduce((sum, m) => sum + m.avgResponseTime, 0) / metrics.length 
-      : 0;
+    const healthyProxies = metrics.filter(
+      m => !m.isBlocked && m.successRate > 0.5
+    ).length;
+    const avgSuccessRate =
+      metrics.length > 0
+        ? metrics.reduce((sum, m) => sum + m.successRate, 0) / metrics.length
+        : 0;
+    const avgResponseTime =
+      metrics.length > 0
+        ? metrics.reduce((sum, m) => sum + m.avgResponseTime, 0) /
+          metrics.length
+        : 0;
 
     let status: 'healthy' | 'degraded' | 'critical' = 'healthy';
-    
-    if (avgSuccessRate < 0.3 || (this.blockedProxies.size / Math.max(metrics.length, 1)) > 0.7) {
+
+    if (
+      avgSuccessRate < 0.3 ||
+      this.blockedProxies.size / Math.max(metrics.length, 1) > 0.7
+    ) {
       status = 'critical';
-    } else if (avgSuccessRate < 0.7 || (this.blockedProxies.size / Math.max(metrics.length, 1)) > 0.3) {
+    } else if (
+      avgSuccessRate < 0.7 ||
+      this.blockedProxies.size / Math.max(metrics.length, 1) > 0.3
+    ) {
       status = 'degraded';
     }
 
@@ -459,7 +492,7 @@ export class ProxyManager {
       totalProxies: metrics.length,
       avgSuccessRate,
       avgResponseTime,
-      escalationHistory: this.escalationHistory.length
+      escalationHistory: this.escalationHistory.length,
     };
   }
 
@@ -476,7 +509,7 @@ export class ProxyManager {
   public async rotateAllProxies(): Promise<void> {
     await this.sessionManager.rotateAllSessions();
     this.blockedProxies.clear();
-    
+
     log.info('ProxyManager: Forced rotation of all proxies');
   }
 
@@ -497,7 +530,7 @@ export class ProxyManager {
       successfulRequests: this.costTracker.getSuccessfulRequests(),
       costMetrics: this.costTracker.getCostMetrics(),
       healthMetrics: Array.from(this.healthMetrics.values()),
-      escalationHistory: [...this.escalationHistory]
+      escalationHistory: [...this.escalationHistory],
     };
   }
 

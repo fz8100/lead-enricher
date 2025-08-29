@@ -10,8 +10,34 @@ export interface ApiResponse<T = unknown> {
   message?: string;
 }
 
-// Import shared types
-import type { LeadStatus } from '../../../shared/types/api.types';
+// Local type definitions (to avoid cross-directory imports)
+export type LeadStatus = 'pending' | 'processing' | 'completed' | 'failed' | 'requires_review';
+
+export interface Lead {
+  id: number;
+  organizationName: string;
+  organizationPhone: string;
+  city: string;
+  state: string;
+  status: LeadStatus;
+  confidenceScore?: number;
+  requiresReview: boolean;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface Job {
+  id: number;
+  filename: string;
+  status: 'pending' | 'processing' | 'completed' | 'failed';
+  totalRecords: number;
+  processedRecords: number;
+  successfulMatches: number;
+  failedMatches: number;
+  createdAt: Date;
+  updatedAt: Date;
+  leads?: Lead[];
+}
 
 // Apify-specific types
 export type ApifyRunStatus = 'READY' | 'RUNNING' | 'SUCCEEDED' | 'FAILED' | 'TIMED-OUT' | 'ABORTED';
@@ -62,14 +88,14 @@ export interface ApifyProgress {
   currentRecord?: string;
 }
 
-// Frontend job data extending shared job interface
-export interface FrontendJobData extends Omit<import('../../../shared/types/api.types').Job, 'createdAt' | 'updatedAt' | 'leads'> {
+// Frontend job data extending local job interface
+export interface FrontendJobData extends Omit<Job, 'createdAt' | 'updatedAt' | 'leads'> {
   createdAt: string; // Frontend uses string dates
   updatedAt: string; // Frontend uses string dates
   apifyRunId?: string;
   apifyStatus?: ApifyRunStatus;
   apifyProgress?: ApifyProgress;
-  leads?: import('../../../shared/types/api.types').Lead[]; // Re-add leads with proper typing
+  leads?: Lead[]; // Re-add leads with proper typing
 }
 
 export interface FrontendJobDetails extends Omit<FrontendJobData, 'leads'> {

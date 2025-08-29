@@ -3,8 +3,10 @@
  * Implements sophisticated anti-detection through dynamic fingerprint manipulation
  */
 
-import { log } from '@apify/log';
-import crypto from 'crypto';
+import { Log } from '@apify/log';
+
+const log = new Log();
+import * as crypto from 'crypto';
 
 export interface BrowserFingerprint {
   userAgent: string;
@@ -66,19 +68,21 @@ export class FingerprintRandomizer {
     firefox: string[];
     safari: string[];
     edge: string[];
-  };
-  private timezones: string[];
-  private languages: { code: string; name: string }[];
-  private fonts: string[];
-  private webglVendors: { vendor: string; renderer: string[] }[];
+  } = { chrome: [], firefox: [], safari: [], edge: [] };
+  private timezones: string[] = [];
+  private languages: { code: string; name: string }[] = [];
+  private fonts: string[] = [];
+  private webglVendors: { vendor: string; renderer: string[] }[] = [];
   private maxSessionAge: number = 4 * 60 * 60 * 1000; // 4 hours
   private maxSessionUsage: number = 50; // Maximum uses per session
 
   constructor() {
     this.initializeStaticData();
     this.startCleanupInterval();
-    
-    log.info('FingerprintRandomizer: Initialized with comprehensive fingerprinting database');
+
+    log.info(
+      'FingerprintRandomizer: Initialized with comprehensive fingerprinting database'
+    );
   }
 
   /**
@@ -106,14 +110,26 @@ export class FingerprintRandomizer {
       edge: [
         'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36 Edg/122.0.0.0',
         'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0.0.0 Safari/537.36 Edg/121.0.0.0',
-      ]
+      ],
     };
 
     this.timezones = [
-      'America/New_York', 'America/Los_Angeles', 'America/Chicago', 'America/Denver',
-      'America/Phoenix', 'America/Anchorage', 'Pacific/Honolulu', 'America/Toronto',
-      'America/Vancouver', 'Europe/London', 'Europe/Paris', 'Europe/Berlin',
-      'Europe/Rome', 'Europe/Madrid', 'Asia/Tokyo', 'Australia/Sydney'
+      'America/New_York',
+      'America/Los_Angeles',
+      'America/Chicago',
+      'America/Denver',
+      'America/Phoenix',
+      'America/Anchorage',
+      'Pacific/Honolulu',
+      'America/Toronto',
+      'America/Vancouver',
+      'Europe/London',
+      'Europe/Paris',
+      'Europe/Berlin',
+      'Europe/Rome',
+      'Europe/Madrid',
+      'Asia/Tokyo',
+      'Australia/Sydney',
     ];
 
     this.languages = [
@@ -124,42 +140,68 @@ export class FingerprintRandomizer {
       { code: 'es-US', name: 'Spanish (United States)' },
       { code: 'fr-CA', name: 'French (Canada)' },
       { code: 'de-DE', name: 'German (Germany)' },
-      { code: 'fr-FR', name: 'French (France)' }
+      { code: 'fr-FR', name: 'French (France)' },
     ];
 
     this.fonts = [
-      'Arial', 'Times New Roman', 'Courier New', 'Helvetica', 'Times', 'Georgia',
-      'Verdana', 'Comic Sans MS', 'Trebuchet MS', 'Arial Black', 'Impact',
-      'Palatino Linotype', 'Tahoma', 'Century', 'Lucida Console', 'Lucida Sans Unicode',
-      'MS Sans Serif', 'MS Serif', 'Calibri', 'Cambria', 'Candara', 'Consolas',
-      'Constantia', 'Corbel', 'Franklin Gothic Medium', 'Gabriola', 'Segoe UI',
-      'Symbol', 'Webdings', 'Wingdings', 'Wingdings 2', 'Wingdings 3'
+      'Arial',
+      'Times New Roman',
+      'Courier New',
+      'Helvetica',
+      'Times',
+      'Georgia',
+      'Verdana',
+      'Comic Sans MS',
+      'Trebuchet MS',
+      'Arial Black',
+      'Impact',
+      'Palatino Linotype',
+      'Tahoma',
+      'Century',
+      'Lucida Console',
+      'Lucida Sans Unicode',
+      'MS Sans Serif',
+      'MS Serif',
+      'Calibri',
+      'Cambria',
+      'Candara',
+      'Consolas',
+      'Constantia',
+      'Corbel',
+      'Franklin Gothic Medium',
+      'Gabriola',
+      'Segoe UI',
+      'Symbol',
+      'Webdings',
+      'Wingdings',
+      'Wingdings 2',
+      'Wingdings 3',
     ];
 
     this.webglVendors = [
-      { 
-        vendor: 'Google Inc. (Intel)', 
+      {
+        vendor: 'Google Inc. (Intel)',
         renderer: [
           'ANGLE (Intel(R) HD Graphics 630 Direct3D11 vs_5_0 ps_5_0)',
           'ANGLE (Intel(R) UHD Graphics 620 Direct3D11 vs_5_0 ps_5_0)',
-          'ANGLE (Intel(R) Iris(R) Plus Graphics 640 Direct3D11 vs_5_0 ps_5_0)'
-        ]
+          'ANGLE (Intel(R) Iris(R) Plus Graphics 640 Direct3D11 vs_5_0 ps_5_0)',
+        ],
       },
-      { 
-        vendor: 'Google Inc. (NVIDIA)', 
+      {
+        vendor: 'Google Inc. (NVIDIA)',
         renderer: [
           'ANGLE (NVIDIA GeForce GTX 1060 Direct3D11 vs_5_0 ps_5_0)',
           'ANGLE (NVIDIA GeForce RTX 2070 Direct3D11 vs_5_0 ps_5_0)',
-          'ANGLE (NVIDIA GeForce GTX 1650 Direct3D11 vs_5_0 ps_5_0)'
-        ]
+          'ANGLE (NVIDIA GeForce GTX 1650 Direct3D11 vs_5_0 ps_5_0)',
+        ],
       },
-      { 
-        vendor: 'Google Inc. (AMD)', 
+      {
+        vendor: 'Google Inc. (AMD)',
         renderer: [
           'ANGLE (AMD Radeon RX 580 Series Direct3D11 vs_5_0 ps_5_0)',
-          'ANGLE (AMD Radeon RX 570 Series Direct3D11 vs_5_0 ps_5_0)'
-        ]
-      }
+          'ANGLE (AMD Radeon RX 570 Series Direct3D11 vs_5_0 ps_5_0)',
+        ],
+      },
     ];
   }
 
@@ -172,20 +214,20 @@ export class FingerprintRandomizer {
     forceNew: boolean = false
   ): BrowserFingerprint {
     const sessionKey = `${platform}_${proxyHash}`;
-    
+
     // Check for existing stable session
     if (!forceNew) {
       const existingSession = this.sessions.get(sessionKey);
       if (existingSession && this.isSessionValid(existingSession)) {
         existingSession.lastUsed = new Date();
         existingSession.usageCount++;
-        
+
         log.debug('FingerprintRandomizer: Using existing stable fingerprint', {
           sessionId: existingSession.id,
           usageCount: existingSession.usageCount,
-          platform
+          platform,
         });
-        
+
         return existingSession.fingerprint;
       }
     }
@@ -200,17 +242,17 @@ export class FingerprintRandomizer {
       usageCount: 1,
       platform,
       proxyHash,
-      isStable: true
+      isStable: true,
     };
 
     this.sessions.set(sessionKey, session);
-    
+
     log.info('FingerprintRandomizer: Generated new stable fingerprint', {
       sessionId: session.id,
       platform,
       userAgent: fingerprint.userAgent.substring(0, 50) + '...',
       viewport: fingerprint.viewport,
-      timezone: fingerprint.timezone
+      timezone: fingerprint.timezone,
     });
 
     return fingerprint;
@@ -219,7 +261,9 @@ export class FingerprintRandomizer {
   /**
    * Create a completely randomized browser fingerprint
    */
-  private createRandomFingerprint(platform: 'google' | 'yelp' | 'general'): BrowserFingerprint {
+  private createRandomFingerprint(
+    platform: 'google' | 'yelp' | 'general'
+  ): BrowserFingerprint {
     const browserType = this.selectBrowserType();
     const userAgent = this.selectUserAgent(browserType);
     const viewport = this.generateViewport();
@@ -227,7 +271,7 @@ export class FingerprintRandomizer {
     const timezone = this.selectTimezone();
     const language = this.selectLanguage();
     const webgl = this.selectWebGL();
-    
+
     return {
       userAgent,
       viewport,
@@ -245,7 +289,7 @@ export class FingerprintRandomizer {
       plugins: this.generatePlugins(browserType),
       fonts: this.selectFonts(),
       cookieEnabled: true,
-      doNotTrack: Math.random() > 0.8 ? '1' : 'unspecified'
+      doNotTrack: Math.random() > 0.8 ? '1' : 'unspecified',
     };
   }
 
@@ -254,16 +298,18 @@ export class FingerprintRandomizer {
    */
   private selectBrowserType(): 'chrome' | 'firefox' | 'safari' | 'edge' {
     const random = Math.random();
-    if (random < 0.65) return 'chrome';    // 65% Chrome
-    if (random < 0.80) return 'firefox';   // 15% Firefox
-    if (random < 0.90) return 'safari';    // 10% Safari
-    return 'edge';                         // 10% Edge
+    if (random < 0.65) return 'chrome'; // 65% Chrome
+    if (random < 0.8) return 'firefox'; // 15% Firefox
+    if (random < 0.9) return 'safari'; // 10% Safari
+    return 'edge'; // 10% Edge
   }
 
   /**
    * Select user agent from pool
    */
-  private selectUserAgent(browserType: 'chrome' | 'firefox' | 'safari' | 'edge'): string {
+  private selectUserAgent(
+    browserType: 'chrome' | 'firefox' | 'safari' | 'edge'
+  ): string {
     const agents = this.userAgents[browserType];
     return agents[Math.floor(Math.random() * agents.length)];
   }
@@ -279,15 +325,16 @@ export class FingerprintRandomizer {
       { width: 1440, height: 900 },
       { width: 1280, height: 720 },
       { width: 1024, height: 768 },
-      { width: 2560, height: 1440 }
+      { width: 2560, height: 1440 },
     ];
-    
-    const selected = commonViewports[Math.floor(Math.random() * commonViewports.length)];
-    
+
+    const selected =
+      commonViewports[Math.floor(Math.random() * commonViewports.length)];
+
     // Add small random variations
     return {
       width: selected.width + (Math.floor(Math.random() * 21) - 10), // ±10px
-      height: selected.height + (Math.floor(Math.random() * 21) - 10)
+      height: selected.height + (Math.floor(Math.random() * 21) - 10),
     };
   }
 
@@ -302,12 +349,12 @@ export class FingerprintRandomizer {
   } {
     const colorDepths = [24, 32];
     const pixelRatios = [1, 1.25, 1.5, 2];
-    
+
     return {
       width: viewport.width,
       height: viewport.height + Math.floor(Math.random() * 100) + 50, // Add taskbar/browser chrome
       colorDepth: colorDepths[Math.floor(Math.random() * colorDepths.length)],
-      pixelRatio: pixelRatios[Math.floor(Math.random() * pixelRatios.length)]
+      pixelRatio: pixelRatios[Math.floor(Math.random() * pixelRatios.length)],
     };
   }
 
@@ -328,17 +375,21 @@ export class FingerprintRandomizer {
   /**
    * Generate language preference list
    */
-  private generateLanguageList(primary: { code: string; name: string }): string[] {
+  private generateLanguageList(primary: {
+    code: string;
+    name: string;
+  }): string[] {
     const languages = [primary.code];
-    
+
     // Add additional languages with decreasing probability
     const otherLanguages = this.languages.filter(l => l.code !== primary.code);
-    
+
     if (Math.random() < 0.3) {
-      const additional = otherLanguages[Math.floor(Math.random() * otherLanguages.length)];
+      const additional =
+        otherLanguages[Math.floor(Math.random() * otherLanguages.length)];
       languages.push(additional.code);
     }
-    
+
     return languages;
   }
 
@@ -372,89 +423,109 @@ export class FingerprintRandomizer {
    * Select WebGL vendor and renderer
    */
   private selectWebGL(): { vendor: string; renderer: string } {
-    const vendorData = this.webglVendors[Math.floor(Math.random() * this.webglVendors.length)];
-    const renderer = vendorData.renderer[Math.floor(Math.random() * vendorData.renderer.length)];
-    
+    const vendorData =
+      this.webglVendors[Math.floor(Math.random() * this.webglVendors.length)];
+    const renderer =
+      vendorData.renderer[
+        Math.floor(Math.random() * vendorData.renderer.length)
+      ];
+
     return {
       vendor: vendorData.vendor,
-      renderer
+      renderer,
     };
   }
 
   /**
    * Generate canvas fingerprint with noise
    */
-  private generateCanvasFingerprint(): { fingerprint: string; noise: number[] } {
+  private generateCanvasFingerprint(): {
+    fingerprint: string;
+    noise: number[];
+  } {
     const baseText = 'BrowserFingerprinting123!@#';
-    const noise = Array.from({ length: 10 }, () => Math.random() * 0.001 - 0.0005);
-    
+    const noise = Array.from(
+      { length: 10 },
+      () => Math.random() * 0.001 - 0.0005
+    );
+
     // Create a pseudo-unique fingerprint
-    const hash = crypto.createHash('md5')
+    const hash = crypto
+      .createHash('md5')
       .update(baseText + noise.join(''))
       .digest('hex')
       .substring(0, 16);
-    
+
     return {
       fingerprint: hash,
-      noise
+      noise,
     };
   }
 
   /**
    * Generate audio fingerprint
    */
-  private generateAudioFingerprint(): { fingerprint: string; oscillatorType: string } {
+  private generateAudioFingerprint(): {
+    fingerprint: string;
+    oscillatorType: string;
+  } {
     const oscillatorTypes = ['sine', 'square', 'sawtooth', 'triangle'];
-    const oscillatorType = oscillatorTypes[Math.floor(Math.random() * oscillatorTypes.length)];
-    
+    const oscillatorType =
+      oscillatorTypes[Math.floor(Math.random() * oscillatorTypes.length)];
+
     // Generate pseudo-unique audio fingerprint
     const baseFreq = 440 + Math.random() * 100; // 440-540 Hz
-    const fingerprint = crypto.createHash('md5')
+    const fingerprint = crypto
+      .createHash('md5')
       .update(`audio_${oscillatorType}_${baseFreq.toFixed(2)}`)
       .digest('hex')
       .substring(0, 12);
-    
+
     return {
       fingerprint,
-      oscillatorType
+      oscillatorType,
     };
   }
 
   /**
    * Generate realistic plugin list
    */
-  private generatePlugins(browserType: 'chrome' | 'firefox' | 'safari' | 'edge'): PluginInfo[] {
+  private generatePlugins(
+    browserType: 'chrome' | 'firefox' | 'safari' | 'edge'
+  ): PluginInfo[] {
     const commonPlugins: PluginInfo[] = [
       {
         name: 'PDF Viewer',
         filename: 'internal-pdf-viewer',
         description: 'Portable Document Format',
         version: '1.0.0.0',
-        length: 1
+        length: 1,
       },
       {
         name: 'Chrome PDF Plugin',
         filename: 'internal-pdf-plugin',
         description: 'Portable Document Format',
         version: '1.0.0.0',
-        length: 1
+        length: 1,
       },
       {
         name: 'Native Client',
         filename: 'internal-nacl-plugin',
         description: '',
         version: '1.0.0.0',
-        length: 2
-      }
+        length: 2,
+      },
     ];
 
     // Filter based on browser type
     let plugins = [...commonPlugins];
-    
+
     if (browserType === 'chrome' || browserType === 'edge') {
-      plugins = plugins.filter(p => p.name.includes('Chrome') || p.name.includes('PDF'));
+      plugins = plugins.filter(
+        p => p.name.includes('Chrome') || p.name.includes('PDF')
+      );
     }
-    
+
     // Randomize plugin presence
     return plugins.filter(() => Math.random() > 0.2); // 80% chance each plugin is present
   }
@@ -481,16 +552,21 @@ export class FingerprintRandomizer {
    */
   private isSessionValid(session: FingerprintSession): boolean {
     const age = Date.now() - session.createdAt.getTime();
-    return age < this.maxSessionAge && session.usageCount < this.maxSessionUsage;
+    return (
+      age < this.maxSessionAge && session.usageCount < this.maxSessionUsage
+    );
   }
 
   /**
    * Start cleanup interval for expired sessions
    */
   private startCleanupInterval(): void {
-    setInterval(() => {
-      this.cleanupExpiredSessions();
-    }, 30 * 60 * 1000); // Clean up every 30 minutes
+    setInterval(
+      () => {
+        this.cleanupExpiredSessions();
+      },
+      30 * 60 * 1000
+    ); // Clean up every 30 minutes
   }
 
   /**
@@ -499,18 +575,18 @@ export class FingerprintRandomizer {
   private cleanupExpiredSessions(): void {
     let cleanedCount = 0;
     const now = Date.now();
-    
+
     for (const [key, session] of this.sessions.entries()) {
       if (!this.isSessionValid(session)) {
         this.sessions.delete(key);
         cleanedCount++;
       }
     }
-    
+
     if (cleanedCount > 0) {
       log.debug('FingerprintRandomizer: Cleaned up expired sessions', {
         cleanedSessions: cleanedCount,
-        activeSessions: this.sessions.size
+        activeSessions: this.sessions.size,
       });
     }
   }
@@ -521,9 +597,9 @@ export class FingerprintRandomizer {
   public rotateAllFingerprints(): void {
     const sessionCount = this.sessions.size;
     this.sessions.clear();
-    
+
     log.info('FingerprintRandomizer: Forced rotation of all fingerprints', {
-      rotatedSessions: sessionCount
+      rotatedSessions: sessionCount,
     });
   }
 
@@ -539,14 +615,15 @@ export class FingerprintRandomizer {
   } {
     const sessions = Array.from(this.sessions.values());
     const totalSessions = sessions.length;
-    const avgUsage = totalSessions > 0 
-      ? sessions.reduce((sum, s) => sum + s.usageCount, 0) / totalSessions 
-      : 0;
-    
+    const avgUsage =
+      totalSessions > 0
+        ? sessions.reduce((sum, s) => sum + s.usageCount, 0) / totalSessions
+        : 0;
+
     // Analyze browser distribution
     const browserDistribution: Record<string, number> = {};
     const platformDistribution: Record<string, number> = {};
-    
+
     sessions.forEach(session => {
       // Extract browser from user agent
       const ua = session.fingerprint.userAgent.toLowerCase();
@@ -555,9 +632,10 @@ export class FingerprintRandomizer {
       else if (ua.includes('firefox')) browser = 'firefox';
       else if (ua.includes('safari')) browser = 'safari';
       else if (ua.includes('edge')) browser = 'edge';
-      
+
       browserDistribution[browser] = (browserDistribution[browser] || 0) + 1;
-      platformDistribution[session.platform] = (platformDistribution[session.platform] || 0) + 1;
+      platformDistribution[session.platform] =
+        (platformDistribution[session.platform] || 0) + 1;
     });
 
     return {
@@ -565,14 +643,17 @@ export class FingerprintRandomizer {
       totalGeneratedSessions: totalSessions, // This could be tracked separately
       averageSessionUsage: avgUsage,
       browserDistribution,
-      platformDistribution
+      platformDistribution,
     };
   }
 
   /**
    * Get specific fingerprint session details
    */
-  public getSessionDetails(platform: 'google' | 'yelp' | 'general', proxyHash: string): FingerprintSession | undefined {
+  public getSessionDetails(
+    platform: 'google' | 'yelp' | 'general',
+    proxyHash: string
+  ): FingerprintSession | undefined {
     const sessionKey = `${platform}_${proxyHash}`;
     return this.sessions.get(sessionKey);
   }

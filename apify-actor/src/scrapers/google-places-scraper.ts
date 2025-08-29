@@ -6,12 +6,19 @@
 
 import { Page, Browser, ElementHandle } from 'puppeteer';
 import { Actor } from 'apify';
-import { log } from '@apify/log';
-import { BaseScraper, SearchQuery, ConfidenceAnalysis, BusinessHours } from './base-scraper';
-import { 
-  ScrapingResult, 
-  ScrapingMetadata, 
-  AntiDetectionConfig
+import { Log } from '@apify/log';
+
+const log = new Log();
+import {
+  BaseScraper,
+  SearchQuery,
+  ConfidenceAnalysis,
+  BusinessHours,
+} from './base-scraper';
+import {
+  ScrapingResult,
+  ScrapingMetadata,
+  AntiDetectionConfig,
 } from '../types/scraping.types';
 import { ProcessingLead, BusinessData } from '../types/actor.types';
 
@@ -21,9 +28,13 @@ export interface GoogleSearchQuery extends SearchQuery {
 }
 
 export class GooglePlacesScraperService extends BaseScraper {
-  public platform: 'google' = 'google';
+  public platform: 'GOOGLE' = 'GOOGLE';
 
-  constructor(browser: Browser, page: Page, antiDetectionConfig: AntiDetectionConfig) {
+  constructor(
+    browser: Browser,
+    page: Page,
+    antiDetectionConfig: AntiDetectionConfig
+  ) {
     super(browser, page, antiDetectionConfig);
   }
 
@@ -38,7 +49,7 @@ export class GooglePlacesScraperService extends BaseScraper {
     while (retryCount < maxRetries) {
       try {
         this.requestCount++;
-        
+
         // Apply request delay with anti-detection
         if (retryCount > 0) {
           await this.sleep(2000 * retryCount); // Exponential backoff
@@ -49,10 +60,10 @@ export class GooglePlacesScraperService extends BaseScraper {
         // Build search query
         const query = this.buildSearchQuery(lead);
         const searchUrl = this.buildSearchUrl(query);
-        
+
         log.info(`Google search attempt ${retryCount + 1}/${maxRetries}`, {
-          businessName: lead.organizationName,
-          searchUrl: searchUrl.substring(0, 100) + '...'
+          businessName: lead.organization_name,
+          searchUrl: searchUrl.substring(0, 100) + '...',
         });
 
         // Navigate to search URL
@@ -60,12 +71,14 @@ export class GooglePlacesScraperService extends BaseScraper {
 
         // Check for blocking/captcha
         if (await this.isBlocked()) {
-          throw new Error('Google has blocked our request - captcha or rate limit detected');
+          throw new Error(
+            'Google has blocked our request - captcha or rate limit detected'
+          );
         }
 
         // Parse business data
         const businessData = await this.parseBusinessData(lead);
-        
+
         if (!businessData) {
           return this.createErrorResult(
             'ELEMENT_NOT_FOUND',
@@ -80,43 +93,37 @@ export class GooglePlacesScraperService extends BaseScraper {
         this.successCount++;
 
         log.info('Google scraper: Successfully scraped business', {
-          businessName: businessData.businessName,
+          businessName: businessData.name,
           rating: businessData.rating,
           reviewCount: businessData.reviewCount,
           confidence: confidence.overallScore,
-          processingTime: responseTime
+          processingTime: responseTime,
         });
 
         return {
-          platform: 'google',
+          platform: 'GOOGLE',
           success: true,
           businessData: {
             ...businessData,
-            confidence: confidence.overallScore
+            confidence: confidence.overallScore,
           },
           confidence: confidence.overallScore,
-          matchFactors: {
-            nameMatch: confidence.factors.nameMatch,
-            locationMatch: confidence.factors.addressMatch,
-            phoneMatch: confidence.factors.phoneMatch,
-            categoryMatch: confidence.factors.categoryMatch
-          },
+          matchFactors: this.createMatchFactors(confidence, query, businessData),
           scrapingMetadata: this.createScrapingMetadata(
             query.businessName,
             searchUrl,
             responseTime,
             retryCount
-          )
+          ),
         };
-
       } catch (error) {
         retryCount++;
         this.errorCount++;
-        
+
         log.warning('Google scraper: Request failed', {
           error: error instanceof Error ? error.message : String(error),
           retryCount,
-          businessName: lead.organizationName
+          businessName: lead.organization_name,
         });
 
         if (retryCount >= maxRetries) {
@@ -129,11 +136,9 @@ export class GooglePlacesScraperService extends BaseScraper {
       }
     }
 
-    return this.createErrorResult(
-      'NETWORK_ERROR',
-      'Max retries exceeded',
-      { retryCount: maxRetries }
-    );
+    return this.createErrorResult('NETWORK_ERROR', 'Max retries exceeded', {
+      retryCount: maxRetries,
+    });
   }
 
   /**
@@ -141,14 +146,14 @@ export class GooglePlacesScraperService extends BaseScraper {
    */
   private buildSearchQuery(lead: ProcessingLead): GoogleSearchQuery {
     return {
-      businessName: lead.organizationName,
+      businessName: lead.organization_name,
       city: lead.city,
-      state: lead.organizationState,
-      phoneNumber: lead.organizationPhone,
+      state: lead.organization_state,
+      phoneNumber: lead.organization_phone,
       category: lead.industry,
-      zipCode: lead.organizationPostalCode,
+      zipCode: lead.organization_postal_code,
       searchType: 'places',
-      useAdvancedOperators: !!lead.organizationPhone
+      useAdvancedOperators: !!lead.organization_phone,
     };
   }
 
@@ -161,7 +166,7 @@ export class GooglePlacesScraperService extends BaseScraper {
 
     // Build search query with location
     let searchQuery = query.businessName;
-    
+
     if (query.city && query.state) {
       searchQuery += ` ${query.city} ${query.state}`;
     } else if (query.city) {
@@ -182,21 +187,23 @@ export class GooglePlacesScraperService extends BaseScraper {
     params.set('tbm', 'lcl'); // Local search
     params.set('hl', 'en'); // English language
     params.set('gl', 'us'); // US location
-    
+
     const url = `${baseUrl}?${params.toString()}`;
-    
-    log.debug('Google scraper: Built search URL', { 
+
+    log.debug('Google scraper: Built search URL', {
       url: url.length > 100 ? url.substring(0, 100) + '...' : url,
-      query: searchQuery
+      query: searchQuery,
     });
-    
+
     return url;
   }
 
   /**
    * Parse business data from Google search HTML - matches original parsing logic
    */
-  protected async parseBusinessData(lead: ProcessingLead): Promise<BusinessData | null> {
+  protected async parseBusinessData(
+    lead: ProcessingLead
+  ): Promise<BusinessData | null> {
     try {
       // Wait for search results to load
       await this.page.waitForSelector('[data-ved]', { timeout: 10000 });
@@ -220,10 +227,9 @@ export class GooglePlacesScraperService extends BaseScraper {
       }
 
       return null;
-
     } catch (error) {
       log.error('Google scraper: Failed to parse HTML', {
-        error: error instanceof Error ? error.message : String(error)
+        error: error instanceof Error ? error.message : String(error),
       });
       return null;
     }
@@ -232,10 +238,14 @@ export class GooglePlacesScraperService extends BaseScraper {
   /**
    * Parse Google business panel (knowledge panel) - matches original logic
    */
-  private async parseBusinessPanel(lead: ProcessingLead): Promise<BusinessData | null> {
+  private async parseBusinessPanel(
+    lead: ProcessingLead
+  ): Promise<BusinessData | null> {
     try {
       // Look for knowledge panel
-      const panel = await this.page.$('[data-attrid="kc:/business/business:phone"]');
+      const panel = await this.page.$(
+        '[data-attrid="kc:/business/business:phone"]'
+      );
       if (!panel) {
         return null;
       }
@@ -248,23 +258,39 @@ export class GooglePlacesScraperService extends BaseScraper {
         return null;
       }
 
-      const businessName = await this.safeExtractText('[data-attrid="title"]', panelContainer as ElementHandle) ||
-                          await this.safeExtractText('h2, h3', panelContainer as ElementHandle);
+      const name =
+        (await this.safeExtractText(
+          '[data-attrid="title"]',
+          panelContainer as ElementHandle
+        )) ||
+        (await this.safeExtractText('h2, h3', panelContainer as ElementHandle));
 
-      if (!businessName) {
+      if (!name) {
         return null;
       }
 
       const rating = await this.extractRating(panelContainer as ElementHandle);
-      const reviewCount = await this.extractReviewCount(panelContainer as ElementHandle);
-      const address = await this.extractAddress(panelContainer as ElementHandle);
-      const phoneNumber = await this.extractPhoneNumber(panelContainer as ElementHandle);
-      const categories = await this.extractCategories(panelContainer as ElementHandle);
-      const businessHours = await this.extractBusinessHours(panelContainer as ElementHandle);
-      const listingUrl = await this.extractListingUrl(panelContainer as ElementHandle);
+      const reviewCount = await this.extractReviewCount(
+        panelContainer as ElementHandle
+      );
+      const address = await this.extractAddress(
+        panelContainer as ElementHandle
+      );
+      const phoneNumber = await this.extractPhoneNumber(
+        panelContainer as ElementHandle
+      );
+      const categories = await this.extractCategories(
+        panelContainer as ElementHandle
+      );
+      const businessHours = await this.extractBusinessHours(
+        panelContainer as ElementHandle
+      );
+      const listingUrl = await this.extractListingUrl(
+        panelContainer as ElementHandle
+      );
 
       return {
-        businessName,
+        name,
         rating: rating || 0,
         reviewCount: reviewCount || 0,
         address: address || '',
@@ -272,12 +298,11 @@ export class GooglePlacesScraperService extends BaseScraper {
         website: '', // Will be extracted if needed
         categories: categories || [],
         businessHours: businessHours || {},
-        confidence: 0 // Will be calculated later
+        confidence: 0, // Will be calculated later
       };
-
     } catch (error) {
       log.error('Google scraper: Error parsing business panel', {
-        error: error instanceof Error ? error.message : String(error)
+        error: error instanceof Error ? error.message : String(error),
       });
       return null;
     }
@@ -286,15 +311,20 @@ export class GooglePlacesScraperService extends BaseScraper {
   /**
    * Parse local pack results (map listings) - matches original logic
    */
-  private async parseLocalPackResults(lead: ProcessingLead): Promise<BusinessData | null> {
+  private async parseLocalPackResults(
+    lead: ProcessingLead
+  ): Promise<BusinessData | null> {
     try {
       const localResults = await this.page.$('[data-ved] [data-cid]');
       if (!localResults) {
         return null;
       }
 
-      const businessName = await this.safeExtractText('[data-attrid="name"] span, .BNeawe', localResults);
-      if (!businessName) {
+      const name = await this.safeExtractText(
+        '[data-attrid="name"] span, .BNeawe',
+        localResults
+      );
+      if (!name) {
         return null;
       }
 
@@ -305,7 +335,7 @@ export class GooglePlacesScraperService extends BaseScraper {
       const listingUrl = await this.extractListingUrl(localResults);
 
       return {
-        businessName,
+        name,
         rating: rating || 0,
         reviewCount: reviewCount || 0,
         address: address || '',
@@ -313,12 +343,11 @@ export class GooglePlacesScraperService extends BaseScraper {
         website: '', // Will be extracted if needed
         categories: [],
         businessHours: {},
-        confidence: 0 // Will be calculated later
+        confidence: 0, // Will be calculated later
       };
-
     } catch (error) {
       log.error('Google scraper: Error parsing local pack', {
-        error: error instanceof Error ? error.message : String(error)
+        error: error instanceof Error ? error.message : String(error),
       });
       return null;
     }
@@ -327,28 +356,44 @@ export class GooglePlacesScraperService extends BaseScraper {
   /**
    * Parse organic search results - matches original logic
    */
-  private async parseOrganicResults(lead: ProcessingLead): Promise<BusinessData | null> {
+  private async parseOrganicResults(
+    lead: ProcessingLead
+  ): Promise<BusinessData | null> {
     try {
       // Look for organic results with structured data
       const results = await this.page.$$('[data-ved] h3');
-      
+
       for (let i = 0; i < Math.min(results.length, 5); i++) {
         const result = results[i];
-        const businessName = await this.safeExtractText('', result);
-        
-        if (businessName && this.isRelevantResult(businessName, lead.organizationName)) {
+        const name = await this.safeExtractText('', result);
+
+        if (
+          name &&
+          this.isRelevantResult(name, lead.organization_name)
+        ) {
           const resultContainer = await result.evaluateHandle((el: Element) => {
             return el.closest('[data-ved]');
           });
 
-          const snippet = await this.safeExtractText('[data-snf], .s', resultContainer as ElementHandle);
-          const phoneNumber = snippet ? this.extractPhoneFromText(snippet) : undefined;
-          const address = snippet ? this.extractAddressFromText(snippet) : undefined;
-          const linkElement = await (resultContainer as ElementHandle).$('a[href]');
-          const listingUrl = linkElement ? await linkElement.evaluate((el: HTMLAnchorElement) => el.href) : '';
-          
+          const snippet = await this.safeExtractText(
+            '[data-snf], .s',
+            resultContainer as ElementHandle
+          );
+          const phoneNumber = snippet
+            ? this.extractPhoneFromText(snippet)
+            : undefined;
+          const address = snippet
+            ? this.extractAddressFromText(snippet)
+            : undefined;
+          const linkElement = await (resultContainer as ElementHandle).$(
+            'a[href]'
+          );
+          const listingUrl = linkElement
+            ? await linkElement.evaluate((el: HTMLAnchorElement) => el.href)
+            : '';
+
           return {
-            businessName,
+            name,
             rating: 0,
             reviewCount: 0,
             address: address || '',
@@ -356,7 +401,7 @@ export class GooglePlacesScraperService extends BaseScraper {
             website: '', // Will be extracted if needed
             categories: [],
             businessHours: {},
-            confidence: 0 // Will be calculated later
+            confidence: 0, // Will be calculated later
           };
         }
       }
@@ -364,7 +409,7 @@ export class GooglePlacesScraperService extends BaseScraper {
       return null;
     } catch (error) {
       log.error('Google scraper: Error parsing organic results', {
-        error: error instanceof Error ? error.message : String(error)
+        error: error instanceof Error ? error.message : String(error),
       });
       return null;
     }
@@ -373,13 +418,20 @@ export class GooglePlacesScraperService extends BaseScraper {
   /**
    * Extract rating from element - matches original logic
    */
-  private async extractRating(element: ElementHandle): Promise<number | undefined> {
+  private async extractRating(
+    element: ElementHandle
+  ): Promise<number | undefined> {
     try {
-      const ratingText = await this.safeExtractText('[data-attrid="rating"], .Aq14fc, .fTKmHE99XvM', element);
+      const ratingText = await this.safeExtractText(
+        '[data-attrid="rating"], .Aq14fc, .fTKmHE99XvM',
+        element
+      );
       if (!ratingText) return undefined;
 
       const ratingMatch = ratingText.match(/(\d+[.,]\d+)/);
-      return ratingMatch ? parseFloat(ratingMatch[1].replace(',', '.')) : undefined;
+      return ratingMatch
+        ? parseFloat(ratingMatch[1].replace(',', '.'))
+        : undefined;
     } catch (error) {
       return undefined;
     }
@@ -388,14 +440,21 @@ export class GooglePlacesScraperService extends BaseScraper {
   /**
    * Extract review count from element - matches original logic
    */
-  private async extractReviewCount(element: ElementHandle): Promise<number | undefined> {
+  private async extractReviewCount(
+    element: ElementHandle
+  ): Promise<number | undefined> {
     try {
-      const reviewText = await element.evaluate((el: Element) => el.textContent);
+      const reviewText = await element.evaluate(
+        (el: Element) => el.textContent
+      );
       if (!reviewText) return undefined;
 
-      const reviewMatch = reviewText.match(/\((\d+(?:,\d+)*)\s*reviews?\)/i) ||
-                         reviewText.match(/(\d+(?:,\d+)*)\s*reviews?/i);
-      return reviewMatch ? parseInt(reviewMatch[1].replace(/,/g, '')) : undefined;
+      const reviewMatch =
+        reviewText.match(/\((\d+(?:,\d+)*)\s*reviews?\)/i) ||
+        reviewText.match(/(\d+(?:,\d+)*)\s*reviews?/i);
+      return reviewMatch
+        ? parseInt(reviewMatch[1].replace(/,/g, ''))
+        : undefined;
     } catch (error) {
       return undefined;
     }
@@ -404,9 +463,14 @@ export class GooglePlacesScraperService extends BaseScraper {
   /**
    * Extract address from element - matches original logic
    */
-  private async extractAddress(element: ElementHandle): Promise<string | undefined> {
+  private async extractAddress(
+    element: ElementHandle
+  ): Promise<string | undefined> {
     try {
-      return await this.safeExtractText('[data-attrid="kc:/location/location:address"], .fTKmHE99XvM', element);
+      return await this.safeExtractText(
+        '[data-attrid="kc:/location/location:address"], .fTKmHE99XvM',
+        element
+      );
     } catch (error) {
       return undefined;
     }
@@ -415,9 +479,14 @@ export class GooglePlacesScraperService extends BaseScraper {
   /**
    * Extract phone number from element - matches original logic
    */
-  private async extractPhoneNumber(element: ElementHandle): Promise<string | undefined> {
+  private async extractPhoneNumber(
+    element: ElementHandle
+  ): Promise<string | undefined> {
     try {
-      return await this.safeExtractText('[data-attrid="kc:/business/business:phone"]', element);
+      return await this.safeExtractText(
+        '[data-attrid="kc:/business/business:phone"]',
+        element
+      );
     } catch (error) {
       return undefined;
     }
@@ -429,13 +498,15 @@ export class GooglePlacesScraperService extends BaseScraper {
   private async extractCategories(element: ElementHandle): Promise<string[]> {
     try {
       const categories: string[] = [];
-      const categoryElements = await element.$$('[data-attrid="kc:/business/business:category"]');
-      
+      const categoryElements = await element.$$(
+        '[data-attrid="kc:/business/business:category"]'
+      );
+
       for (const categoryEl of categoryElements) {
         const category = await this.safeExtractText('', categoryEl);
         if (category) categories.push(category);
       }
-      
+
       return categories;
     } catch (error) {
       return [];
@@ -445,9 +516,14 @@ export class GooglePlacesScraperService extends BaseScraper {
   /**
    * Extract business hours from element - matches original logic
    */
-  private async extractBusinessHours(element: ElementHandle): Promise<BusinessHours | undefined> {
+  private async extractBusinessHours(
+    element: ElementHandle
+  ): Promise<BusinessHours | undefined> {
     try {
-      const hoursText = await this.safeExtractText('[data-attrid="kc:/business/business:hours"]', element);
+      const hoursText = await this.safeExtractText(
+        '[data-attrid="kc:/business/business:hours"]',
+        element
+      );
       if (!hoursText) return undefined;
 
       // Simple parsing - could be enhanced
@@ -460,9 +536,13 @@ export class GooglePlacesScraperService extends BaseScraper {
   /**
    * Extract listing URL from element - matches original logic
    */
-  private async extractListingUrl(element: ElementHandle): Promise<string | undefined> {
+  private async extractListingUrl(
+    element: ElementHandle
+  ): Promise<string | undefined> {
     try {
-      const linkElement = await element.$('a[href*="place_id"], a[href*="maps"]');
+      const linkElement = await element.$(
+        'a[href*="place_id"], a[href*="maps"]'
+      );
       if (!linkElement) return undefined;
 
       return await linkElement.evaluate((el: HTMLAnchorElement) => el.href);
@@ -484,7 +564,9 @@ export class GooglePlacesScraperService extends BaseScraper {
    */
   private extractAddressFromText(text: string): string | undefined {
     // Simple address extraction - could be enhanced
-    const addressMatch = text.match(/\d+\s+[\w\s]+(?:Street|St|Avenue|Ave|Road|Rd|Boulevard|Blvd|Lane|Ln|Drive|Dr|Court|Ct|Place|Pl)/i);
+    const addressMatch = text.match(
+      /\d+\s+[\w\s]+(?:Street|St|Avenue|Ave|Road|Rd|Boulevard|Blvd|Lane|Ln|Drive|Dr|Court|Ct|Place|Pl)/i
+    );
     return addressMatch ? addressMatch[0] : undefined;
   }
 
@@ -494,17 +576,22 @@ export class GooglePlacesScraperService extends BaseScraper {
   private async isBlocked(): Promise<boolean> {
     try {
       // Check for captcha
-      const captcha = await this.page.$('#captcha, .g-recaptcha, [data-recaptcha]');
+      const captcha = await this.page.$(
+        '#captcha, .g-recaptcha, [data-recaptcha]'
+      );
       if (captcha) {
         log.warning('Google captcha detected');
         return true;
       }
 
       // Check for rate limiting message
-      const blockedText = await this.page.$eval('body', (body: HTMLBodyElement) => body.textContent || '').catch(() => '');
-      const isBlocked = blockedText.toLowerCase().includes('unusual traffic') ||
-                       blockedText.toLowerCase().includes('automated queries') ||
-                       blockedText.toLowerCase().includes('sorry');
+      const blockedText = await this.page
+        .$eval('body', (body: HTMLBodyElement) => body.textContent || '')
+        .catch(() => '');
+      const isBlocked =
+        blockedText.toLowerCase().includes('unusual traffic') ||
+        blockedText.toLowerCase().includes('automated queries') ||
+        blockedText.toLowerCase().includes('sorry');
 
       if (isBlocked) {
         log.warning('Google rate limiting detected');
@@ -521,26 +608,64 @@ export class GooglePlacesScraperService extends BaseScraper {
    */
   private isHealthcareQuery(query: GoogleSearchQuery): boolean {
     const healthcareKeywords = [
-      'doctor', 'dr', 'physician', 'medical', 'clinic', 'hospital',
-      'dentist', 'dental', 'orthodontist', 'surgeon', 'therapy',
-      'therapist', 'psychiatrist', 'psychologist', 'optometrist',
-      'dermatologist', 'cardiologist', 'neurologist', 'pediatrician',
-      'gynecologist', 'urologist', 'oncologist', 'radiologist',
-      'anesthesiologist', 'pathologist', 'emergency', 'urgent care',
-      'family practice', 'internal medicine', 'orthopedic', 'plastic surgery',
-      'ophthalmologist', 'ent', 'podiatrist', 'chiropractor', 'acupuncture',
-      'pharmacy', 'pharmacist', 'nurse practitioner', 'pa', 'physician assistant',
-      'healthcare', 'health care', 'medical center', 'health system'
+      'doctor',
+      'dr',
+      'physician',
+      'medical',
+      'clinic',
+      'hospital',
+      'dentist',
+      'dental',
+      'orthodontist',
+      'surgeon',
+      'therapy',
+      'therapist',
+      'psychiatrist',
+      'psychologist',
+      'optometrist',
+      'dermatologist',
+      'cardiologist',
+      'neurologist',
+      'pediatrician',
+      'gynecologist',
+      'urologist',
+      'oncologist',
+      'radiologist',
+      'anesthesiologist',
+      'pathologist',
+      'emergency',
+      'urgent care',
+      'family practice',
+      'internal medicine',
+      'orthopedic',
+      'plastic surgery',
+      'ophthalmologist',
+      'ent',
+      'podiatrist',
+      'chiropractor',
+      'acupuncture',
+      'pharmacy',
+      'pharmacist',
+      'nurse practitioner',
+      'pa',
+      'physician assistant',
+      'healthcare',
+      'health care',
+      'medical center',
+      'health system',
     ];
 
     const searchText = (
-      query.businessName + ' ' + 
-      (query.category || '') + ' ' + 
-      (query.city || '') + ' ' + 
+      query.businessName +
+      ' ' +
+      (query.category || '') +
+      ' ' +
+      (query.city || '') +
+      ' ' +
       (query.state || '')
     ).toLowerCase();
 
-    return healthcareKeywords.some(keyword => 
+    return healthcareKeywords.some(keyword =>
       searchText.includes(keyword.toLowerCase())
     );
   }

@@ -25,10 +25,11 @@ const HEALTHCARE_DATA_TYPES = {
   CONTACT_DATA: 'contact_data',
   SCRAPING_RESULT: 'scraping_result',
   USER_ACTION: 'user_action',
-  SYSTEM_ACCESS: 'system_access'
+  SYSTEM_ACCESS: 'system_access',
 } as const;
 
-type HealthcareDataType = typeof HEALTHCARE_DATA_TYPES[keyof typeof HEALTHCARE_DATA_TYPES];
+type HealthcareDataType =
+  (typeof HEALTHCARE_DATA_TYPES)[keyof typeof HEALTHCARE_DATA_TYPES];
 
 // User interface compatible with backend logging
 export interface User {
@@ -90,22 +91,26 @@ class Logger {
       error: {
         name: error.name,
         message: error.message,
-        stack: error.stack
-      }
+        stack: error.stack,
+      },
     });
   }
 
   /**
    * Log performance metrics
    */
-  public performance(operation: string, duration: number, context?: LogContext): void {
+  public performance(
+    operation: string,
+    duration: number,
+    context?: LogContext
+  ): void {
     this.log('info', `Performance: ${operation}`, {
       ...context,
       performance: {
         operation,
         duration,
-        unit: 'ms'
-      }
+        unit: 'ms',
+      },
     });
   }
 
@@ -126,8 +131,8 @@ class Logger {
         current,
         total,
         percentage,
-        remaining: total - current
-      }
+        remaining: total - current,
+      },
     });
   }
 
@@ -147,21 +152,25 @@ class Logger {
         method,
         url,
         status,
-        duration
-      }
+        duration,
+      },
     });
   }
 
   /**
    * Core logging method
    */
-  private log(level: 'debug' | 'info' | 'warn' | 'error', message: string, context?: LogContext): void {
+  private log(
+    level: 'debug' | 'info' | 'warn' | 'error',
+    message: string,
+    context?: LogContext
+  ): void {
     const logEntry: LogEntry = {
       level,
       message,
       context: this.enrichContext(context),
       timestamp: new Date().toISOString(),
-      actorRunId: this.runId
+      actorRunId: this.runId,
     };
 
     // Use Apify's built-in logging
@@ -195,7 +204,7 @@ class Logger {
     const parts = [
       `[${entry.level.toUpperCase()}]`,
       `[${entry.timestamp}]`,
-      entry.message
+      entry.message,
     ];
 
     if (entry.context && Object.keys(entry.context).length > 0) {
@@ -212,7 +221,7 @@ class Logger {
     const baseContext = {
       runId: this.runId,
       uptime: Date.now() - this.startTime.getTime(),
-      memory: this.getMemoryUsage()
+      memory: this.getMemoryUsage(),
     };
 
     return context ? { ...baseContext, ...context } : baseContext;
@@ -221,12 +230,16 @@ class Logger {
   /**
    * Get current memory usage
    */
-  private getMemoryUsage(): { heapUsed: number; heapTotal: number; external: number } {
+  private getMemoryUsage(): {
+    heapUsed: number;
+    heapTotal: number;
+    external: number;
+  } {
     const usage = process.memoryUsage();
     return {
       heapUsed: Math.round(usage.heapUsed / 1024 / 1024),
       heapTotal: Math.round(usage.heapTotal / 1024 / 1024),
-      external: Math.round(usage.external / 1024 / 1024)
+      external: Math.round(usage.external / 1024 / 1024),
     };
   }
 
@@ -254,7 +267,7 @@ class Logger {
     details = {},
     correlationId,
     healthcareDataType,
-    complianceRequired = true
+    complianceRequired = true,
   }: {
     action: string;
     resource: string;
@@ -275,7 +288,7 @@ class Logger {
       healthcareDataType,
       complianceRequired,
       retentionPeriod: '7years',
-      encryptionLevel: 'standard'
+      encryptionLevel: 'standard',
     });
   }
 
@@ -288,10 +301,14 @@ class Logger {
     status,
     details,
     user,
-    correlationId
+    correlationId,
   }: {
     event: string;
-    complianceType: 'data_retention' | 'access_control' | 'audit_trail' | 'data_encryption';
+    complianceType:
+      | 'data_retention'
+      | 'access_control'
+      | 'audit_trail'
+      | 'data_encryption';
     status: 'compliant' | 'non_compliant' | 'warning';
     details: Record<string, unknown>;
     user?: User;
@@ -305,7 +322,7 @@ class Logger {
       user,
       correlationId,
       complianceRequired: true,
-      retentionPeriod: '7years'
+      retentionPeriod: '7years',
     });
   }
 
@@ -320,7 +337,7 @@ class Logger {
     resourceId,
     correlationId,
     healthcareDataType,
-    result = 'success'
+    result = 'success',
   }: {
     userId: string;
     userEmail?: string;
@@ -339,11 +356,11 @@ class Logger {
       details: {
         resourceType,
         resourceId,
-        dataAccess: true
+        dataAccess: true,
       },
       correlationId,
       healthcareDataType,
-      complianceRequired: true
+      complianceRequired: true,
     });
   }
 
@@ -356,7 +373,7 @@ class Logger {
     filename,
     totalRecords,
     healthcareDataPresent,
-    correlationId
+    correlationId,
   }: {
     jobId: number;
     userId?: string;
@@ -372,11 +389,11 @@ class Logger {
       totalRecords,
       healthcareDataPresent,
       correlationId,
-      timestamp: new Date().toISOString()
+      timestamp: new Date().toISOString(),
     };
-    
+
     this.info('Healthcare job started', logData);
-    
+
     if (healthcareDataPresent) {
       this.logAuditEvent({
         action: 'job_start',
@@ -385,11 +402,11 @@ class Logger {
         details: {
           filename,
           totalRecords,
-          healthcareDataProcessing: true
+          healthcareDataProcessing: true,
         },
         correlationId,
         healthcareDataType: HEALTHCARE_DATA_TYPES.LEAD_DATA,
-        complianceRequired: true
+        complianceRequired: true,
       });
     }
   }
@@ -403,7 +420,7 @@ class Logger {
     userId,
     correlationId,
     securityRelevant = false,
-    healthcareDataInvolved = false
+    healthcareDataInvolved = false,
   }: {
     error: Error;
     context: Record<string, unknown>;
@@ -420,11 +437,11 @@ class Logger {
       correlationId,
       securityRelevant,
       healthcareDataInvolved,
-      timestamp: new Date().toISOString()
+      timestamp: new Date().toISOString(),
     };
-    
+
     this.error('Enhanced error logged', errorData);
-    
+
     if (securityRelevant) {
       this.log('warn', 'Security event detected', {
         event: 'application_error',
@@ -432,12 +449,12 @@ class Logger {
         source: 'application',
         details: {
           error: error.message,
-          context
+          context,
         },
-        user: userId ? { id: userId } : undefined
+        user: userId ? { id: userId } : undefined,
       });
     }
-    
+
     if (healthcareDataInvolved) {
       this.logComplianceEvent({
         event: 'healthcare_data_error',
@@ -446,10 +463,10 @@ class Logger {
         details: {
           error: error.message,
           context,
-          requiresReview: true
+          requiresReview: true,
         },
         user: userId ? { id: userId } : undefined,
-        correlationId
+        correlationId,
       });
     }
   }
@@ -458,10 +475,10 @@ class Logger {
    * Log match found with healthcare compliance (compatible with backend)
    */
   public logMatchFound(
-    leadId: number, 
-    platform: string, 
-    confidence: number, 
-    businessName: string, 
+    leadId: number,
+    platform: string,
+    confidence: number,
+    businessName: string,
     correlationId?: string
   ): void {
     const logData = {
@@ -472,9 +489,9 @@ class Logger {
       correlationId,
       timestamp: new Date().toISOString(),
     };
-    
+
     this.info('Match Found', logData);
-    
+
     // Log data access for healthcare compliance
     this.logDataAccess({
       userId: 'system',
@@ -483,7 +500,7 @@ class Logger {
       resourceId: leadId.toString(),
       correlationId,
       healthcareDataType: HEALTHCARE_DATA_TYPES.SCRAPING_RESULT,
-      result: 'success'
+      result: 'success',
     });
   }
 
@@ -493,12 +510,12 @@ class Logger {
   public scope(scopeName: string, additionalContext?: LogContext): Logger {
     const scopedLogger = new Logger();
     const originalLog = scopedLogger.log.bind(scopedLogger);
-    
+
     scopedLogger.log = (level, message, context) => {
       const scopedContext = {
         scope: scopeName,
         ...additionalContext,
-        ...context
+        ...context,
       };
       originalLog(level, `[${scopeName}] ${message}`, scopedContext);
     };
@@ -515,8 +532,8 @@ class Logger {
       environment: {
         nodeVersion: process.version,
         platform: process.platform,
-        arch: process.arch
-      }
+        arch: process.arch,
+      },
     });
   }
 
@@ -528,16 +545,18 @@ class Logger {
     this.info('Actor completed', {
       runtime,
       results: results ? this.sanitizeResults(results) : undefined,
-      finalMemory: this.getMemoryUsage()
+      finalMemory: this.getMemoryUsage(),
     });
   }
 
   /**
    * Sanitize input for logging (remove sensitive data)
    */
-  private sanitizeInput(input: Record<string, unknown>): Record<string, unknown> {
+  private sanitizeInput(
+    input: Record<string, unknown>
+  ): Record<string, unknown> {
     const sanitized = { ...input };
-    
+
     // Remove or mask sensitive fields
     const sensitiveFields = ['apiKey', 'password', 'token', 'secret'];
     for (const field of sensitiveFields) {
@@ -550,7 +569,7 @@ class Logger {
     if (Array.isArray(sanitized.leads) && sanitized.leads.length > 5) {
       sanitized.leads = [
         ...sanitized.leads.slice(0, 3),
-        { '...': `${sanitized.leads.length - 3} more items` }
+        { '...': `${sanitized.leads.length - 3} more items` },
       ];
     }
 
@@ -560,15 +579,17 @@ class Logger {
   /**
    * Sanitize results for logging
    */
-  private sanitizeResults(results: Record<string, unknown>[]): Record<string, unknown> {
+  private sanitizeResults(
+    results: Record<string, unknown>[]
+  ): Record<string, unknown> {
     if (Array.isArray(results)) {
       return {
         count: results.length,
         sample: results.slice(0, 3).map((result: Record<string, unknown>) => ({
           organization_name: result.organization_name,
           processing_status: result.processing_status,
-          overall_confidence_score: result.overall_confidence_score
-        }))
+          overall_confidence_score: result.overall_confidence_score,
+        })),
       };
     }
 
@@ -597,7 +618,12 @@ export const apiLogger = logger.scope('api');
 export const actorLogger = logger.scope('actor');
 
 // Helper functions for common logging patterns (compatible with backend)
-export const logJobStart = (jobId: number, filename: string, totalRecords: number, correlationId?: string) => {
+export const logJobStart = (
+  jobId: number,
+  filename: string,
+  totalRecords: number,
+  correlationId?: string
+) => {
   scrapingLogger.info('Job Started', {
     jobId,
     filename,
@@ -607,7 +633,14 @@ export const logJobStart = (jobId: number, filename: string, totalRecords: numbe
   });
 };
 
-export const logJobProgress = (jobId: number, processed: number, total: number, successful: number, failed: number, correlationId?: string) => {
+export const logJobProgress = (
+  jobId: number,
+  processed: number,
+  total: number,
+  successful: number,
+  failed: number,
+  correlationId?: string
+) => {
   scrapingLogger.info('Job Progress', {
     jobId,
     processed,
@@ -620,7 +653,13 @@ export const logJobProgress = (jobId: number, processed: number, total: number, 
   });
 };
 
-export const logJobComplete = (jobId: number, duration: number, successful: number, failed: number, correlationId?: string) => {
+export const logJobComplete = (
+  jobId: number,
+  duration: number,
+  successful: number,
+  failed: number,
+  correlationId?: string
+) => {
   scrapingLogger.info('Job Completed', {
     jobId,
     duration,
@@ -632,7 +671,13 @@ export const logJobComplete = (jobId: number, duration: number, successful: numb
   });
 };
 
-export const logScrapingError = (leadId: number, platform: string, error: Error, correlationId?: string, context?: Record<string, unknown>) => {
+export const logScrapingError = (
+  leadId: number,
+  platform: string,
+  error: Error,
+  correlationId?: string,
+  context?: Record<string, unknown>
+) => {
   scrapingLogger.error('Scraping Error', {
     leadId,
     platform,

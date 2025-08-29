@@ -7,14 +7,8 @@ import { EventEmitter } from 'events';
 import { promises as fs } from 'fs';
 import { join, dirname } from 'path';
 import { tmpdir } from 'os';
-import { createHash } from 'crypto';
 import { logger } from '../utils/logger';
-import {
-  ResourceConfiguration,
-  ResourceUsage,
-  PerformanceEvent,
-  HealthStatus
-} from './types';
+import { ResourceConfiguration, ResourceUsage, HealthStatus } from './types';
 
 interface ResourcePool<T> {
   id: string;
@@ -73,12 +67,12 @@ export class ResourceManager extends EventEmitter {
   private managedResources = new Map<string, ManagedResource>();
   private cleanupTasks = new Map<string, CleanupTask>();
   private memorySnapshots: MemorySnapshot[] = [];
-  
+
   // Intervals and timers
   private cleanupInterval?: NodeJS.Timeout;
   private memoryMonitorInterval?: NodeJS.Timeout;
   private resourceCheckInterval?: NodeJS.Timeout;
-  
+
   // State management
   private destroyed = false;
   private tempFiles = new Set<string>();
@@ -86,7 +80,7 @@ export class ResourceManager extends EventEmitter {
 
   constructor(config: Partial<ResourceConfiguration> = {}) {
     super();
-    
+
     this.config = this.buildConfiguration(config);
     this.initializeDefaultPools();
     this.setupCleanupTasks();
@@ -95,7 +89,7 @@ export class ResourceManager extends EventEmitter {
     logger.info('ResourceManager: Initialized', {
       maxHeapSize: this.config.memory.maxHeapSize,
       tempDirectory: this.config.fileSystem.tempDirectory,
-      maxWorkers: this.config.process.maxWorkers
+      maxWorkers: this.config.process.maxWorkers,
     });
   }
 
@@ -130,13 +124,13 @@ export class ResourceManager extends EventEmitter {
         timeouts: 0,
         errors: 0,
         totalUsage: 0,
-        averageUsageTime: 0
+        averageUsageTime: 0,
       },
-      cleanup: options.cleanup
+      cleanup: options.cleanup,
     };
 
     this.resourcePools.set(poolId, pool);
-    
+
     this.emit('pool_created', { poolId, type, maxSize: options.maxSize });
     logger.info('ResourceManager: Created resource pool', { poolId, type });
   }
@@ -144,7 +138,10 @@ export class ResourceManager extends EventEmitter {
   /**
    * Acquire resource from pool
    */
-  async acquireResource<T>(poolId: string, timeout: number = 10000): Promise<{ id: string; resource: T }> {
+  async acquireResource<T>(
+    poolId: string,
+    timeout: number = 10000
+  ): Promise<{ id: string; resource: T }> {
     const pool = this.resourcePools.get(poolId) as ResourcePool<T>;
     if (!pool) {
       throw new Error(`Resource pool ${poolId} not found`);
@@ -155,23 +152,25 @@ export class ResourceManager extends EventEmitter {
     // Try to get an available resource
     if (pool.available.size > 0) {
       const resourceId = Array.from(pool.available)[0];
-      const resource = pool.resources.get(resourceId)!;
-      
-      pool.available.delete(resourceId);
-      pool.inUse.add(resourceId);
-      
-      this.updateResourceUsage(resourceId);
-      
-      return { id: resourceId, resource };
+      if (resourceId) {
+        const resource = pool.resources.get(resourceId)!;
+
+        pool.available.delete(resourceId);
+        pool.inUse.add(resourceId);
+
+        this.updateResourceUsage(resourceId);
+
+        return { id: resourceId, resource };
+      }
     }
 
     // Create new resource if pool has capacity
     if (pool.currentSize < pool.maxSize) {
       const resourceId = this.generateResourceId(poolId);
       const resource = await this.createPoolResource<T>(pool, resourceId);
-      
+
       pool.inUse.add(resourceId);
-      
+
       return { id: resourceId, resource };
     }
 
@@ -189,7 +188,10 @@ export class ResourceManager extends EventEmitter {
     }
 
     if (!pool.inUse.has(resourceId)) {
-      logger.warn('ResourceManager: Attempted to release resource not in use', { poolId, resourceId });
+      logger.warn('ResourceManager: Attempted to release resource not in use', {
+        poolId,
+        resourceId,
+      });
       return;
     }
 
@@ -230,7 +232,7 @@ export class ResourceManager extends EventEmitter {
       usageCount: 0,
       size: options.size || this.estimateSize(data),
       tags: options.tags || [],
-      metadata: options.metadata || {}
+      metadata: options.metadata || {},
     };
 
     this.managedResources.set(resourceId, resource);
@@ -240,11 +242,11 @@ export class ResourceManager extends EventEmitter {
       this.scheduleResourceCleanup(resourceId, options.ttl);
     }
 
-    this.emit('resource_created', { 
-      resourceId, 
-      type, 
+    this.emit('resource_created', {
+      resourceId,
+      type,
       size: resource.size,
-      ttl: options.ttl 
+      ttl: options.ttl,
     });
 
     return resourceId;
@@ -276,11 +278,11 @@ export class ResourceManager extends EventEmitter {
 
     // Perform cleanup based on resource type
     await this.cleanupResource(resource);
-    
+
     this.managedResources.delete(resourceId);
-    
+
     this.emit('resource_removed', { resourceId, type: resource.type });
-    
+
     return true;
   }
 
@@ -321,7 +323,7 @@ export class ResourceManager extends EventEmitter {
       action: async () => {
         await this.cleanupTempFile(filePath);
       },
-      metadata: { filePath, createdAt: Date.now() }
+      metadata: { filePath, createdAt: Date.now() },
     });
 
     const cleanup = async () => {
@@ -364,11 +366,11 @@ export class ResourceManager extends EventEmitter {
     const freed = before.heapUsed - after.heapUsed;
 
     this.emit('memory_cleanup_completed', { before, after, freed });
-    
+
     logger.info('ResourceManager: Memory cleanup completed', {
       freedBytes: freed,
       beforeMB: Math.round(before.heapUsed / 1024 / 1024),
-      afterMB: Math.round(after.heapUsed / 1024 / 1024)
+      afterMB: Math.round(after.heapUsed / 1024 / 1024),
     });
 
     return { before, after, freed };
@@ -378,13 +380,16 @@ export class ResourceManager extends EventEmitter {
    * Get current resource usage
    */
   getResourceUsage(): ResourceUsage & {
-    pools: Record<string, {
-      type: string;
-      currentSize: number;
-      maxSize: number;
-      utilization: number;
-      stats: any;
-    }>;
+    pools: Record<
+      string,
+      {
+        type: string;
+        currentSize: number;
+        maxSize: number;
+        utilization: number;
+        stats: any;
+      }
+    >;
     managedResources: {
       total: number;
       byType: Record<string, number>;
@@ -396,7 +401,7 @@ export class ResourceManager extends EventEmitter {
     };
   } {
     const memUsage = process.memoryUsage();
-    
+
     // Calculate pool statistics
     const pools: Record<string, any> = {};
     for (const [poolId, pool] of this.resourcePools) {
@@ -405,16 +410,19 @@ export class ResourceManager extends EventEmitter {
         currentSize: pool.currentSize,
         maxSize: pool.maxSize,
         utilization: pool.currentSize / pool.maxSize,
-        stats: pool.stats
+        stats: pool.stats,
       };
     }
 
     // Calculate managed resource statistics
     const resourcesByType = new Map<string, number>();
     let totalResourceSize = 0;
-    
+
     for (const resource of this.managedResources.values()) {
-      resourcesByType.set(resource.type, (resourcesByType.get(resource.type) || 0) + 1);
+      resourcesByType.set(
+        resource.type,
+        (resourcesByType.get(resource.type) || 0) + 1
+      );
       totalResourceSize += resource.size;
     }
 
@@ -428,34 +436,34 @@ export class ResourceManager extends EventEmitter {
         used: memUsage.heapUsed,
         free: memUsage.heapTotal - memUsage.heapUsed,
         total: memUsage.heapTotal,
-        percentage: (memUsage.heapUsed / memUsage.heapTotal) * 100
+        percentage: (memUsage.heapUsed / memUsage.heapTotal) * 100,
       },
       cpu: {
         usage: 0, // Would be calculated from system monitoring
         load: [],
-        cores: require('os').cpus().length
+        cores: require('os').cpus().length,
       },
       disk: {
         used: 0, // Would be calculated from filesystem monitoring
         free: 0,
         total: 0,
-        percentage: 0
+        percentage: 0,
       },
       network: {
         inbound: 0,
         outbound: 0,
-        connections: this.getActiveConnectionCount()
+        connections: this.getActiveConnectionCount(),
       },
       pools,
       managedResources: {
         total: this.managedResources.size,
         byType,
-        totalSize: totalResourceSize
+        totalSize: totalResourceSize,
       },
       tempFiles: {
         count: this.tempFiles.size,
-        totalSize: 0 // Would calculate actual file sizes
-      }
+        totalSize: 0, // Would calculate actual file sizes
+      },
     };
   }
 
@@ -493,16 +501,35 @@ export class ResourceManager extends EventEmitter {
     return {
       overall,
       components: {
-        cache: { status: 'healthy', metrics: {}, issues: [], lastCheck: new Date().toISOString() },
-        memory: { 
-          status: usage.memory.percentage > 90 ? 'critical' : 
-                 usage.memory.percentage > 75 ? 'degraded' : 'healthy',
+        cache: {
+          status: 'healthy',
+          metrics: {},
+          issues: [],
+          lastCheck: new Date().toISOString(),
+        },
+        memory: {
+          status:
+            usage.memory.percentage > 90
+              ? 'critical'
+              : usage.memory.percentage > 75
+                ? 'degraded'
+                : 'healthy',
           metrics: { percentage: usage.memory.percentage },
           issues: usage.memory.percentage > 75 ? ['High memory usage'] : [],
-          lastCheck: new Date().toISOString()
+          lastCheck: new Date().toISOString(),
         },
-        network: { status: 'healthy', metrics: {}, issues: [], lastCheck: new Date().toISOString() },
-        processing: { status: 'healthy', metrics: {}, issues: [], lastCheck: new Date().toISOString() }
+        network: {
+          status: 'healthy',
+          metrics: {},
+          issues: [],
+          lastCheck: new Date().toISOString(),
+        },
+        processing: {
+          status: 'healthy',
+          metrics: {},
+          issues: [],
+          lastCheck: new Date().toISOString(),
+        },
       },
       lastCheck: new Date().toISOString(),
       checks: [
@@ -510,15 +537,15 @@ export class ResourceManager extends EventEmitter {
           name: 'memory_check',
           status: usage.memory.percentage > 90 ? 'fail' : 'pass',
           duration: 5,
-          timestamp: new Date().toISOString()
+          timestamp: new Date().toISOString(),
         },
         {
           name: 'resource_pools_check',
           status: 'pass',
           duration: 3,
-          timestamp: new Date().toISOString()
-        }
-      ]
+          timestamp: new Date().toISOString(),
+        },
+      ],
     };
   }
 
@@ -527,7 +554,7 @@ export class ResourceManager extends EventEmitter {
    */
   async destroy(): Promise<void> {
     if (this.destroyed) return;
-    
+
     this.destroyed = true;
 
     logger.info('ResourceManager: Starting shutdown process');
@@ -539,12 +566,13 @@ export class ResourceManager extends EventEmitter {
 
     // Cleanup all resource pools
     for (const [poolId, pool] of this.resourcePools) {
-      await this.destroyPool(pool);
+      await this.destroyPool(poolId, pool);
     }
 
     // Cleanup all managed resources
-    const cleanupPromises = Array.from(this.managedResources.values())
-      .map(resource => this.cleanupResource(resource));
+    const cleanupPromises = Array.from(this.managedResources.values()).map(
+      resource => this.cleanupResource(resource)
+    );
     await Promise.all(cleanupPromises);
 
     // Cleanup temp files
@@ -565,36 +593,38 @@ export class ResourceManager extends EventEmitter {
   /**
    * Private helper methods
    */
-  private buildConfiguration(config: Partial<ResourceConfiguration>): ResourceConfiguration {
+  private buildConfiguration(
+    config: Partial<ResourceConfiguration>
+  ): ResourceConfiguration {
     return {
       memory: {
         maxHeapSize: 1024, // MB
         gcThreshold: 85, // percentage
         streamingThreshold: 10 * 1024 * 1024, // 10MB
         bufferSize: 64 * 1024, // 64KB
-        ...config.memory
+        ...config.memory,
       },
       connections: {
         poolSize: 10,
         keepAliveTimeout: 30000,
         idleTimeout: 60000,
         maxRetries: 3,
-        ...config.connections
+        ...config.connections,
       },
       fileSystem: {
         tempDirectory: join(tmpdir(), 'lead-enricher'),
         maxTempSize: 500, // MB
         cleanupInterval: 300000, // 5 minutes
         retentionTime: 3600000, // 1 hour
-        ...config.fileSystem
+        ...config.fileSystem,
       },
       process: {
         maxWorkers: require('os').cpus().length,
         workerTimeout: 300000, // 5 minutes
         restartThreshold: 5,
         gracefulShutdownTimeout: 30000,
-        ...config.process
-      }
+        ...config.process,
+      },
     };
   }
 
@@ -603,18 +633,18 @@ export class ResourceManager extends EventEmitter {
     this.createPool('http-connections', 'connection', {
       maxSize: this.config.connections.poolSize,
       factory: async () => ({ id: Date.now().toString() }),
-      cleanup: async (connection) => {
+      cleanup: async _connection => {
         // Connection cleanup would go here
-      }
+      },
     });
 
     // Create buffer pool for memory efficiency
     this.createPool('buffers', 'buffer', {
       maxSize: 20,
       factory: async () => Buffer.allocUnsafe(this.config.memory.bufferSize),
-      cleanup: async (buffer) => {
+      cleanup: async _buffer => {
         // Buffer cleanup would go here
-      }
+      },
     });
   }
 
@@ -628,7 +658,7 @@ export class ResourceManager extends EventEmitter {
       action: async () => {
         await this.monitorMemoryUsage();
       },
-      metadata: { recurring: true }
+      metadata: { recurring: true },
     });
 
     // Expired resources cleanup
@@ -640,7 +670,7 @@ export class ResourceManager extends EventEmitter {
       action: async () => {
         await this.cleanupExpiredResources();
       },
-      metadata: { recurring: true }
+      metadata: { recurring: true },
     });
 
     // Temp files cleanup
@@ -652,7 +682,7 @@ export class ResourceManager extends EventEmitter {
       action: async () => {
         await this.cleanupExpiredTempFiles();
       },
-      metadata: { recurring: true }
+      metadata: { recurring: true },
     });
   }
 
@@ -676,11 +706,14 @@ export class ResourceManager extends EventEmitter {
     }, 60000); // 1 minute
   }
 
-  private async createPoolResource<T>(pool: ResourcePool<T>, resourceId: string): Promise<T> {
+  private async createPoolResource<T>(
+    pool: ResourcePool<T>,
+    resourceId: string
+  ): Promise<T> {
     // This would use the factory function passed to createPool
     // For now, return a generic resource
     const resource = { id: resourceId } as T;
-    
+
     pool.resources.set(resourceId, resource);
     pool.currentSize++;
     pool.stats.created++;
@@ -688,15 +721,15 @@ export class ResourceManager extends EventEmitter {
     // Create managed resource entry
     await this.createManagedResource(pool.type, resource, {
       tags: ['pool', pool.id],
-      metadata: { poolId: pool.id }
+      metadata: { poolId: pool.id },
     });
 
     return resource;
   }
 
   private async waitForResource<T>(
-    pool: ResourcePool<T>, 
-    timeout: number, 
+    pool: ResourcePool<T>,
+    timeout: number,
     startTime: number
   ): Promise<{ id: string; resource: T }> {
     return new Promise((resolve, reject) => {
@@ -704,21 +737,25 @@ export class ResourceManager extends EventEmitter {
         if (Date.now() - startTime > timeout) {
           clearInterval(checkInterval);
           pool.stats.timeouts++;
-          reject(new Error(`Resource acquisition timeout for pool: ${pool.id}`));
+          reject(
+            new Error(`Resource acquisition timeout for pool: ${pool.id}`)
+          );
           return;
         }
 
         if (pool.available.size > 0) {
           clearInterval(checkInterval);
           const resourceId = Array.from(pool.available)[0];
-          const resource = pool.resources.get(resourceId)!;
-          
-          pool.available.delete(resourceId);
-          pool.inUse.add(resourceId);
-          
-          this.updateResourceUsage(resourceId);
-          
-          resolve({ id: resourceId, resource });
+          if (resourceId) {
+            const resource = pool.resources.get(resourceId)!;
+
+            pool.available.delete(resourceId);
+            pool.inUse.add(resourceId);
+
+            this.updateResourceUsage(resourceId);
+
+            resolve({ id: resourceId, resource });
+          }
         }
       }, 100);
     });
@@ -740,16 +777,16 @@ export class ResourceManager extends EventEmitter {
       action: async () => {
         await this.removeManagedResource(resourceId);
       },
-      metadata: { resourceId, ttl }
+      metadata: { resourceId, ttl },
     });
   }
 
   private scheduleCleanupTask(task: Omit<CleanupTask, 'id'>): string {
     const taskId = `cleanup-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
-    
+
     this.cleanupTasks.set(taskId, {
       id: taskId,
-      ...task
+      ...task,
     });
 
     return taskId;
@@ -773,23 +810,26 @@ export class ResourceManager extends EventEmitter {
 
     for (const task of tasksToExecute) {
       this.activeCleanups.add(task.id);
-      
+
       try {
         await task.action();
-        
+
         // Reschedule if it's a recurring task
         if (task.interval) {
           task.scheduledAt = now + task.interval;
         } else {
           this.cleanupTasks.delete(task.id);
         }
-        
-        this.emit('cleanup_task_completed', { taskId: task.id, type: task.type });
+
+        this.emit('cleanup_task_completed', {
+          taskId: task.id,
+          type: task.type,
+        });
       } catch (error) {
         logger.error('ResourceManager: Cleanup task failed', {
           taskId: task.id,
           type: task.type,
-          error: error instanceof Error ? error.message : String(error)
+          error: error instanceof Error ? error.message : String(error),
         });
       } finally {
         this.activeCleanups.delete(task.id);
@@ -802,10 +842,10 @@ export class ResourceManager extends EventEmitter {
     const percentage = (usage.heapUsed / usage.heapTotal) * 100;
 
     if (percentage > this.config.memory.gcThreshold) {
-      logger.warn('ResourceManager: High memory usage detected', { 
-        percentage: percentage.toFixed(1) 
+      logger.warn('ResourceManager: High memory usage detected', {
+        percentage: percentage.toFixed(1),
       });
-      
+
       await this.forceMemoryCleanup();
     }
   }
@@ -828,13 +868,13 @@ export class ResourceManager extends EventEmitter {
       heapTotal: usage.heapTotal,
       external: usage.external,
       arrayBuffers: usage.arrayBuffers,
-      rss: usage.rss
+      rss: usage.rss,
     };
   }
 
   private async checkResourceHealth(): Promise<void> {
     const health = this.getHealthStatus();
-    
+
     if (health.overall !== 'healthy') {
       this.emit('health_warning', health);
     }
@@ -874,7 +914,7 @@ export class ResourceManager extends EventEmitter {
       try {
         const stats = await fs.stat(filePath);
         const age = now - stats.birthtime.getTime();
-        
+
         if (age > this.config.fileSystem.retentionTime) {
           expiredFiles.push(filePath);
         }
@@ -936,19 +976,24 @@ export class ResourceManager extends EventEmitter {
   }
 
   private async cleanupAllTempFiles(): Promise<void> {
-    const cleanupPromises = Array.from(this.tempFiles)
-      .map(filePath => this.cleanupTempFile(filePath));
-    
+    const cleanupPromises = Array.from(this.tempFiles).map(filePath =>
+      this.cleanupTempFile(filePath)
+    );
+
     await Promise.allSettled(cleanupPromises);
   }
 
-  private async destroyPool(pool: ResourcePool<any>): Promise<void> {
+  private async destroyPool(
+    _poolId: string,
+    pool: ResourcePool<any>
+  ): Promise<void> {
     // Cleanup all resources in pool
-    const cleanupPromises = Array.from(pool.resources.values())
-      .map(resource => pool.cleanup(resource));
-    
+    const cleanupPromises = Array.from(pool.resources.values()).map(resource =>
+      pool.cleanup(resource)
+    );
+
     await Promise.allSettled(cleanupPromises);
-    
+
     pool.resources.clear();
     pool.available.clear();
     pool.inUse.clear();

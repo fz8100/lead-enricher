@@ -8,50 +8,56 @@ import { z } from 'zod';
 import type { ApolloLeadData, ConfidenceLevel, Platform } from './shared.types';
 
 // Input validation schema
-export const ActorInputSchema = z.object({
-  // Required fields
-  leads: z.array(z.object({
-    // Apollo CSV fields (matching backend types)
-    industry: z.string().optional(),
-    first_name: z.string().optional(),
-    last_name: z.string().optional(),
-    name: z.string().optional(),
-    organization_phone: z.string().optional(),
-    personal_email: z.string().optional(),
-    email: z.string().optional(),
-    estimated_num_employees: z.number().optional(),
-    title: z.string().optional(),
-    city: z.string().optional(),
-    organization_name: z.string().optional(),
-    organization_market_cap: z.number().optional(),
-    organization_annual_revenue: z.number().optional(),
-    organization_country: z.string().optional(),
-    organization_postal_code: z.string().optional(),
-    organization_state: z.string().optional(),
-    seniority: z.string().optional(),
-  })).min(1, "At least one lead is required"),
+export const ActorInputSchema = z
+  .object({
+    // Required fields
+    leads: z
+      .array(
+        z.object({
+          // Apollo CSV fields (matching backend types)
+          industry: z.string().optional(),
+          first_name: z.string().optional(),
+          last_name: z.string().optional(),
+          name: z.string().optional(),
+          organization_phone: z.string().optional(),
+          personal_email: z.string().optional(),
+          email: z.string().optional(),
+          estimated_num_employees: z.number().optional(),
+          title: z.string().optional(),
+          city: z.string().optional(),
+          organization_name: z.string().optional(),
+          organization_market_cap: z.number().optional(),
+          organization_annual_revenue: z.number().optional(),
+          organization_country: z.string().optional(),
+          organization_postal_code: z.string().optional(),
+          organization_state: z.string().optional(),
+          seniority: z.string().optional(),
+        })
+      )
+      .min(1, 'At least one lead is required'),
 
-  // Platform settings
-  enableGooglePlaces: z.boolean().default(true),
-  enableYelp: z.boolean().default(true),
+    // Platform settings
+    enableGooglePlaces: z.boolean().default(true),
+    enableYelp: z.boolean().default(true),
 
-  // Performance settings
-  maxConcurrency: z.number().min(1).max(10).default(3),
-  batchSize: z.number().min(10).max(1000).default(100),
-  confidenceThreshold: z.number().min(0).max(1).default(0.7),
+    // Performance settings
+    maxConcurrency: z.number().min(1).max(10).default(3),
+    batchSize: z.number().min(10).max(1000).default(100),
+    confidenceThreshold: z.number().min(0).max(1).default(0.7),
 
-  // Proxy settings
-  proxyGroups: z.array(z.string()).default(['RESIDENTIAL']),
-  maxProxyCost: z.number().min(1).max(100).default(10), // USD
+    // Proxy settings
+    proxyGroups: z.array(z.string()).default(['RESIDENTIAL']),
+    maxProxyCost: z.number().min(1).max(100).default(10), // USD
 
-  // Export settings
-  exportFormats: z.array(z.enum(['csv', 'json', 'xlsx'])).default(['csv']),
-  includeFailedLeads: z.boolean().default(true),
+    // Export settings
+    exportFormats: z.array(z.enum(['csv', 'json', 'xlsx'])).default(['csv']),
+    includeFailedLeads: z.boolean().default(true),
 
-  // Timeout settings
-  requestTimeoutMs: z.number().min(5000).max(60000).default(30000),
-  totalTimeoutMs: z.number().min(300000).max(3600000).default(3600000), // 1 hour
-}).strict();
+    // Timeout settings
+    requestTimeoutMs: z.number().min(5000).max(60000).default(30000),
+    totalTimeoutMs: z.number().min(300000).max(3600000).default(3600000), // 1 hour
+  })
+  .strict();
 
 export type ActorInput = z.infer<typeof ActorInputSchema>;
 
@@ -74,7 +80,7 @@ export interface ProcessingLead {
   organization_postal_code?: string;
   organization_state?: string;
   seniority?: string;
-  
+
   // Derived fields for processing
   domain?: string;
   normalizedPhone?: string;
@@ -100,6 +106,7 @@ export interface BusinessData {
   description?: string;
   priceRange?: string;
   verificationStatus?: 'verified' | 'claimed' | 'unverified';
+  confidence?: number;
 }
 
 export interface BusinessHours {
@@ -226,7 +233,11 @@ export interface ActorOutput extends EnrichmentResult {
 
   // Matching metadata
   overall_confidence_score?: number | undefined;
-  match_strategy?: 'single_platform' | 'multi_platform' | 'cross_validated' | undefined;
+  match_strategy?:
+    | 'single_platform'
+    | 'multi_platform'
+    | 'cross_validated'
+    | undefined;
   requires_manual_review?: boolean | undefined;
   name_match_score?: number | undefined;
   location_match_score?: number | undefined;
@@ -276,7 +287,13 @@ export interface ScrapingSession {
 
 // Error types
 export interface ScrapingError extends Error {
-  code: 'RATE_LIMITED' | 'BLOCKED' | 'CAPTCHA' | 'TIMEOUT' | 'PROXY_ERROR' | 'PARSE_ERROR';
+  code:
+    | 'RATE_LIMITED'
+    | 'BLOCKED'
+    | 'CAPTCHA'
+    | 'TIMEOUT'
+    | 'PROXY_ERROR'
+    | 'PARSE_ERROR';
   platform: Platform;
   retryable: boolean;
   retryAfter?: number;
@@ -328,6 +345,7 @@ export interface BackendJobUpdate {
     };
   };
   error?: string;
+  [key: string]: unknown;
 }
 
 export interface BackendApiConfig {
@@ -385,6 +403,7 @@ export interface DatasetStats {
   failedWrites: number;
   processingTime: number;
   datasetId: string;
+  [key: string]: unknown;
 }
 
 // Dataset Manager interface
@@ -395,7 +414,10 @@ export interface DatasetManager {
 
 // Export Formatter interface
 export interface ExportFormatter {
-  formatResults(results: EnrichmentResult[], options: ExportConfiguration): unknown;
+  formatResults(
+    results: EnrichmentResult[],
+    options: ExportConfiguration
+  ): unknown;
   generateExport(data: unknown, format: string): Promise<string>;
 }
 
@@ -456,6 +478,7 @@ export interface ExportResponse {
   format: string;
   expiresAt: string;
   error?: string;
+  [key: string]: unknown;
 }
 
 // Search query types

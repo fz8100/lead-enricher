@@ -3,19 +3,78 @@
  * Integrates Apify proxy system with existing AntiDetectionService patterns
  */
 
-import { log } from '@apify/log';
+import { Log } from '@apify/log';
+const log = new Log();
 import { ProxyManager } from './proxy-manager';
 import { DetectionPatterns } from './detection-patterns';
 import { SessionManager } from './session-manager';
 import { CostTracker } from './cost-tracker';
 
-// Import existing backend types and patterns
-import { 
-  ScrapingContext, 
-  ScrapingRequest, 
-  ScrapingResponse,
-  AntiDetectionConfig
-} from '../../../backend/src/services/anti-detection.service';
+// Local type definitions (extracted from backend to avoid cross-directory imports)
+export interface ScrapingContext {
+  platform: 'google' | 'yelp';
+  operation: string;
+  businessName: string;
+  isHealthcare: boolean;
+  priority: 'low' | 'medium' | 'high';
+  retryAttempt: number;
+}
+
+export interface ScrapingRequest {
+  url: string;
+  context: ScrapingContext;
+  headers?: Record<string, string>;
+  cookies?: string[];
+}
+
+export interface ScrapingResponse {
+  success: boolean;
+  data?: string;
+  headers?: Record<string, string>;
+  cookies?: string[];
+  statusCode?: number;
+  error?: {
+    type:
+      | 'rate_limit'
+      | 'blocked'
+      | 'captcha'
+      | 'timeout'
+      | 'network'
+      | 'circuit_open'
+      | 'proxy_error';
+    message: string;
+    retryable: boolean;
+    retryAfter?: number;
+  };
+}
+
+export interface AntiDetectionConfig {
+  timingConfig: {
+    baseDelay: number;
+    minDelay: number;
+    maxDelay: number;
+    healthcareSlowdown: number;
+    respectPeakHours: boolean;
+  };
+  rateLimitConfig: {
+    maxRequestsPerMinute: number;
+    burstAllowance: number;
+    adaptiveRateLimiting: boolean;
+  };
+  proxyConfig: {
+    useDatacenterFirst: boolean;
+    escalateToResidential: boolean;
+    maxCostThreshold: number;
+    sessionPersistence: boolean;
+    groups?: string[];
+    country?: string;
+  };
+  detectionConfig: {
+    enableCustomPatterns: boolean;
+    strictModeEnabled: boolean;
+    healthcareCompliance: boolean;
+  };
+}
 
 export interface ApifyAntiDetectionConfig {
   // Proxy configuration
@@ -27,14 +86,14 @@ export interface ApifyAntiDetectionConfig {
     groups?: string[];
     country?: string;
   };
-  
+
   // Detection and timing
   detectionConfig: {
     enableCustomPatterns: boolean;
     strictModeEnabled: boolean;
     healthcareCompliance: boolean;
   };
-  
+
   // Request timing (inherited from backend)
   timingConfig: {
     baseDelay: number;
@@ -43,7 +102,7 @@ export interface ApifyAntiDetectionConfig {
     healthcareSlowdown: number;
     respectPeakHours: boolean;
   };
-  
+
   // Rate limiting (inherited from backend)
   rateLimitConfig: {
     maxRequestsPerMinute: number;
@@ -71,7 +130,14 @@ export interface ApifyScrapingResult {
     recommendedAction: string;
   };
   error?: {
-    type: 'rate_limit' | 'blocked' | 'captcha' | 'timeout' | 'network' | 'circuit_open' | 'proxy_error';
+    type:
+      | 'rate_limit'
+      | 'blocked'
+      | 'captcha'
+      | 'timeout'
+      | 'network'
+      | 'circuit_open'
+      | 'proxy_error';
     message: string;
     retryable: boolean;
     retryAfter?: number;
@@ -89,7 +155,7 @@ export class AntiDetectionBridge {
 
   constructor(config: ApifyAntiDetectionConfig) {
     this.config = config;
-    
+
     // Initialize components
     this.proxyManager = new ProxyManager(config.proxyConfig);
     this.detectionPatterns = new DetectionPatterns();
@@ -97,7 +163,7 @@ export class AntiDetectionBridge {
     this.sessionManager = new SessionManager({
       maxSessions: 5,
       sessionDuration: 10 * 60 * 1000, // 10 minutes
-      enableCookiePersistence: config.proxyConfig.sessionPersistence
+      enableCookiePersistence: config.proxyConfig.sessionPersistence,
     });
 
     // Add healthcare-specific patterns if enabled
@@ -109,7 +175,7 @@ export class AntiDetectionBridge {
       proxyGroups: config.proxyConfig.groups,
       maxCost: config.proxyConfig.maxCostThreshold,
       sessionPersistence: config.proxyConfig.sessionPersistence,
-      healthcareCompliance: config.detectionConfig.healthcareCompliance
+      healthcareCompliance: config.detectionConfig.healthcareCompliance,
     });
   }
 
@@ -134,7 +200,7 @@ export class AntiDetectionBridge {
       businessName: context?.businessName || 'Unknown',
       isHealthcare: context?.isHealthcare || false,
       priority: context?.priority || 'medium',
-      retryAttempt: context?.retryAttempt || 0
+      retryAttempt: context?.retryAttempt || 0,
     };
 
     try {
@@ -143,16 +209,16 @@ export class AntiDetectionBridge {
 
       // Get proxy with intelligent selection
       const proxyInfo = await this.proxyManager.getProxy(platform);
-      
+
       // Apply timing delays
       await this.applyRequestTiming(scrapingContext);
 
       // Get session for cookie persistence
       const session = await this.sessionManager.getSession(platform);
-      
+
       // Execute HTTP request with proxy
-      const response = await this.executeHttpRequest(url, proxyInfo, session);
-      
+      const response = await this.executeHttpRequest(url, proxyInfo as any, session);
+
       // Analyze response for detection patterns
       const detectionResult = this.detectionPatterns.analyzeResponse(
         response.data || '',
@@ -163,13 +229,19 @@ export class AntiDetectionBridge {
 
       // Handle detection patterns
       if (detectionResult.detected) {
-        await this.handleDetectionPattern(detectionResult, proxyInfo.url, platform);
+        await this.handleDetectionPattern(
+          detectionResult as any,
+          proxyInfo.url,
+          platform
+        );
       }
 
       // Record proxy performance and cost
       const responseTime = Date.now() - startTime;
-      const proxyType = proxyInfo.url.includes('residential') ? 'residential' : 'datacenter';
-      
+      const proxyType = proxyInfo.url.includes('residential')
+        ? 'residential'
+        : 'datacenter';
+
       await this.proxyManager.reportRequestResult(
         proxyInfo.url,
         response.success,
@@ -185,7 +257,11 @@ export class AntiDetectionBridge {
       );
 
       // Update session
-      this.sessionManager.updateSession(session.id, response.success, responseTime);
+      this.sessionManager.updateSession(
+        session.id,
+        response.success,
+        responseTime
+      );
 
       return {
         success: response.success,
@@ -198,25 +274,27 @@ export class AntiDetectionBridge {
           type: proxyType,
           url: this.maskProxyUrl(proxyInfo.url),
           sessionId: session.id,
-          costUSD: this.costTracker.getCostPerRequest(proxyType)
+          costUSD: this.costTracker.getCostPerRequest(proxyType),
         },
-        detectionResult: detectionResult.detected ? {
-          patternsDetected: [detectionResult.pattern?.name || 'unknown'],
-          confidence: detectionResult.confidence,
-          recommendedAction: detectionResult.recommendedAction
-        } : undefined,
-        error: response.error
+        detectionResult: detectionResult.detected
+          ? {
+              patternsDetected: [detectionResult.pattern?.name || 'unknown'],
+              confidence: detectionResult.confidence,
+              recommendedAction: detectionResult.recommendedAction,
+            }
+          : undefined,
+        error: response.error as any,
       };
-
     } catch (error) {
       const responseTime = Date.now() - startTime;
-      const errorMessage = error instanceof Error ? error.message : 'Unknown error';
-      
+      const errorMessage =
+        error instanceof Error ? error.message : 'Unknown error';
+
       log.error('AntiDetectionBridge: Request failed', {
         url,
         platform,
         error: errorMessage,
-        responseTime
+        responseTime,
       });
 
       return {
@@ -226,13 +304,13 @@ export class AntiDetectionBridge {
           type: 'datacenter', // Default for failed requests
           url: 'unknown',
           sessionId: 'unknown',
-          costUSD: 0
+          costUSD: 0,
         },
         error: {
           type: 'network',
           message: errorMessage,
-          retryable: true
-        }
+          retryable: true,
+        },
       };
     }
   }
@@ -242,10 +320,11 @@ export class AntiDetectionBridge {
    */
   private async applyRateLimit(context: ScrapingContext): Promise<void> {
     const timeSinceLastRequest = Date.now() - this.lastRequestTime;
-    const minInterval = 60000 / this.config.rateLimitConfig.maxRequestsPerMinute; // ms between requests
-    
+    const minInterval =
+      60000 / this.config.rateLimitConfig.maxRequestsPerMinute; // ms between requests
+
     // Apply healthcare slowdown
-    const adjustedInterval = context.isHealthcare 
+    const adjustedInterval = context.isHealthcare
       ? minInterval * this.config.timingConfig.healthcareSlowdown
       : minInterval;
 
@@ -299,8 +378,8 @@ export class AntiDetectionBridge {
    */
   private async executeHttpRequest(
     url: string,
-    proxyInfo: Record<string, unknown>,
-    session: any
+    _proxyInfo: Record<string, unknown>,
+    _session: any
   ): Promise<{
     success: boolean;
     data?: string;
@@ -311,7 +390,7 @@ export class AntiDetectionBridge {
   }> {
     // In a real Apify environment, this would use Apify's request libraries
     // For now, we'll simulate the response structure
-    
+
     try {
       // Simulate request execution
       const simulatedDelay = 1000 + Math.random() * 2000; // 1-3 seconds
@@ -328,36 +407,36 @@ export class AntiDetectionBridge {
           data: `<html><body>Simulated response for ${url}</body></html>`,
           headers: {
             'content-type': 'text/html',
-            'server': 'nginx/1.18.0',
-            'set-cookie': 'session=abc123; HttpOnly'
+            server: 'nginx/1.18.0',
+            'set-cookie': 'session=abc123; HttpOnly',
           },
           cookies: ['session=abc123'],
-          statusCode: 200
+          statusCode: 200,
         };
       } else {
         // Simulate various error types
         const errorTypes = ['rate_limit', 'blocked', 'timeout', 'network'];
-        const errorType = errorTypes[Math.floor(Math.random() * errorTypes.length)];
-        
+        const errorType =
+          errorTypes[Math.floor(Math.random() * errorTypes.length)];
+
         return {
           success: false,
           statusCode: errorType === 'rate_limit' ? 429 : 503,
           error: {
             type: errorType as any,
             message: `Simulated ${errorType} error`,
-            retryable: errorType !== 'blocked'
-          }
+            retryable: errorType !== 'blocked',
+          },
         };
       }
-
     } catch (error) {
       return {
         success: false,
         error: {
           type: 'network',
           message: error instanceof Error ? error.message : 'Network error',
-          retryable: true
-        }
+          retryable: true,
+        },
       };
     }
   }
@@ -368,35 +447,45 @@ export class AntiDetectionBridge {
   private async handleDetectionPattern(
     detectionResult: Record<string, unknown>,
     proxyUrl: string,
-    platform: 'google' | 'yelp'
+    _platform: 'google' | 'yelp'
   ): Promise<void> {
-    log.warn('AntiDetectionBridge: Detection pattern found', {
-      pattern: detectionResult.pattern?.name,
+    log.warning('AntiDetectionBridge: Detection pattern found', {
+      pattern: (detectionResult.pattern as any)?.name,
       action: detectionResult.recommendedAction,
-      confidence: detectionResult.confidence
+      confidence: detectionResult.confidence,
     });
 
     switch (detectionResult.recommendedAction) {
       case 'switch_proxy':
-        await this.proxyManager.reportRequestResult(proxyUrl, false, 0, 'Blocked detected');
+        await this.proxyManager.reportRequestResult(
+          proxyUrl,
+          false,
+          0,
+          'Blocked detected'
+        );
         break;
-        
+
       case 'escalate_proxy':
         // This will be handled automatically by the ProxyManager
         log.info('AntiDetectionBridge: Proxy escalation will be triggered');
         break;
-        
+
       case 'delay':
         if (detectionResult.retryAfter) {
-          await this.sleep(detectionResult.retryAfter);
+          await this.sleep(detectionResult.retryAfter as number);
         }
         break;
-        
+
       case 'abort':
-        log.error('AntiDetectionBridge: Request aborted due to critical detection', {
-          pattern: detectionResult.pattern?.name
-        });
-        throw new Error(`Request aborted: ${detectionResult.pattern?.description}`);
+        log.error(
+          'AntiDetectionBridge: Request aborted due to critical detection',
+          {
+            pattern: (detectionResult.pattern as any)?.name,
+          }
+        );
+        throw new Error(
+          `Request aborted: ${(detectionResult.pattern as any)?.description}`
+        );
     }
   }
 
@@ -409,7 +498,7 @@ export class AntiDetectionBridge {
       pattern: /hipaa|protected.health.information|phi/i,
       action: 'abort',
       severity: 'critical',
-      description: 'HIPAA compliance warning detected'
+      description: 'HIPAA compliance warning detected',
     });
 
     this.detectionPatterns.addCustomPattern({
@@ -417,7 +506,7 @@ export class AntiDetectionBridge {
       pattern: /medical.license|healthcare.provider.verification/i,
       action: 'abort',
       severity: 'high',
-      description: 'Medical license verification required'
+      description: 'Medical license verification required',
     });
 
     log.info('AntiDetectionBridge: Healthcare patterns added');
@@ -430,7 +519,7 @@ export class AntiDetectionBridge {
     const now = new Date();
     const hour = now.getHours();
     const dayOfWeek = now.getDay();
-    
+
     // Monday to Friday, 9 AM to 5 PM
     return dayOfWeek >= 1 && dayOfWeek <= 5 && hour >= 9 && hour < 17;
   }
@@ -469,8 +558,9 @@ export class AntiDetectionBridge {
       currentConfiguration: ApifyAntiDetectionConfig;
     };
   } {
-    const runtimeMinutes = (Date.now() - (this.lastRequestTime || Date.now())) / 60000;
-    
+    const runtimeMinutes =
+      (Date.now() - (this.lastRequestTime || Date.now())) / 60000;
+
     return {
       proxy: this.proxyManager.getHealthStatus(),
       cost: this.costTracker.getCostMetrics(),
@@ -478,21 +568,24 @@ export class AntiDetectionBridge {
       detection: this.detectionPatterns.getStats(),
       bridge: {
         totalRequests: this.requestCount,
-        avgRequestsPerMinute: runtimeMinutes > 0 ? this.requestCount / runtimeMinutes : 0,
+        avgRequestsPerMinute:
+          runtimeMinutes > 0 ? this.requestCount / runtimeMinutes : 0,
         lastRequestTime: new Date(this.lastRequestTime),
-        currentConfiguration: this.config
-      }
+        currentConfiguration: this.config,
+      },
     };
   }
 
   /**
    * Update configuration at runtime
    */
-  public updateConfiguration(newConfig: Partial<ApifyAntiDetectionConfig>): void {
+  public updateConfiguration(
+    newConfig: Partial<ApifyAntiDetectionConfig>
+  ): void {
     this.config = { ...this.config, ...newConfig };
-    
+
     log.info('AntiDetectionBridge: Configuration updated', {
-      updatedFields: Object.keys(newConfig)
+      updatedFields: Object.keys(newConfig),
     });
   }
 
@@ -502,7 +595,7 @@ export class AntiDetectionBridge {
   public async rotateProxies(): Promise<void> {
     await this.proxyManager.rotateAllProxies();
     await this.sessionManager.rotateAllSessions();
-    
+
     log.info('AntiDetectionBridge: Manual rotation completed');
   }
 
@@ -526,34 +619,51 @@ export class AntiDetectionBridge {
 
     const components = {
       proxy: proxyHealth.status,
-      cost: costMetrics.isNearThreshold ? 'warning' : 'healthy' as 'healthy' | 'warning' | 'critical',
-      sessions: sessionStats.activeSessions > 0 ? 'healthy' : 'degraded' as 'healthy' | 'degraded' | 'critical',
-      detection: detectionStats.detectionsFound > 0 ? 'active' : 'healthy' as 'healthy' | 'active' | 'critical'
+      cost: costMetrics.isNearThreshold
+        ? 'warning'
+        : ('healthy' as 'healthy' | 'warning' | 'critical'),
+      sessions:
+        sessionStats.activeSessions > 0
+          ? 'healthy'
+          : ('degraded' as 'healthy' | 'degraded' | 'critical'),
+      detection:
+        detectionStats.detectionsFound > 0
+          ? 'active'
+          : ('healthy' as 'healthy' | 'active' | 'critical'),
     };
 
     // Determine overall status
     let status: 'healthy' | 'degraded' | 'critical' = 'healthy';
     if (Object.values(components).includes('critical')) {
       status = 'critical';
-    } else if (Object.values(components).includes('degraded') || Object.values(components).includes('warning')) {
+    } else if (
+      Object.values(components).includes('degraded') ||
+      Object.values(components).includes('warning')
+    ) {
       status = 'degraded';
     }
 
     const recommendations: string[] = [];
     if (components.cost === 'warning') {
-      recommendations.push('Monitor proxy costs closely - approaching budget limit');
+      recommendations.push(
+        'Monitor proxy costs closely - approaching budget limit'
+      );
     }
     if (components.proxy === 'degraded') {
-      recommendations.push('Consider rotating proxies or reducing request rate');
+      recommendations.push(
+        'Consider rotating proxies or reducing request rate'
+      );
     }
     if (components.sessions === 'degraded') {
-      recommendations.push('Session management issues detected - review configuration');
+      recommendations.push(
+        'Session management issues detected - review configuration'
+      );
     }
 
     return {
       status,
       components,
-      recommendations
+      recommendations,
     };
   }
 
@@ -564,7 +674,7 @@ export class AntiDetectionBridge {
     this.proxyManager.destroy();
     this.sessionManager.destroy();
     this.costTracker.destroy();
-    
+
     log.info('AntiDetectionBridge: All components destroyed and cleaned up');
   }
 }

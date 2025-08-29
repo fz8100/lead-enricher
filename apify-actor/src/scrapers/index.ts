@@ -5,11 +5,11 @@
 
 // Base scraper and interfaces
 export { BaseScraper } from './base-scraper';
-export type { 
-  SearchQuery, 
-  ConfidenceAnalysis, 
-  MatchDetails, 
-  BusinessHours 
+export type {
+  SearchQuery,
+  ConfidenceAnalysis,
+  MatchDetails,
+  BusinessHours,
 } from './base-scraper';
 
 // Platform-specific scrapers
@@ -21,11 +21,11 @@ export type { YelpSearchQuery } from './yelp-business-scraper';
 
 // Factory and management
 export { ScraperFactory } from './scraper-factory';
-export type { 
-  ScraperPlatform, 
-  ScraperOptions, 
-  ScraperStats, 
-  ScraperHealthStatus 
+export type {
+  ScraperPlatform,
+  ScraperOptions,
+  ScraperStats,
+  ScraperHealthStatus,
 } from './scraper-factory';
 
 // Re-export types from scraping types
@@ -33,5 +33,5 @@ export type {
   ScrapingResult,
   ScrapingMetadata,
   AntiDetectionConfig,
-  ScraperConfiguration
+  ScraperConfiguration,
 } from '../types/scraping.types';

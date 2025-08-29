@@ -18,6 +18,8 @@ import * as path from 'path';
 import * as FormData from 'form-data';
 import { performance } from 'perf_hooks';
 import { Worker, isMainThread, parentPort, workerData } from 'worker_threads';
+import { PerformanceMetrics, SystemLimits, DetailedTestResult } from '../shared/types/validation.types';
+import { Job } from '../shared/types/api.types';
 
 // ================================================================================
 // INTERFACES AND TYPES
@@ -51,19 +53,12 @@ interface TestEndpoint {
   method: 'GET' | 'POST';
   weight: number; // probability weight
   headers?: Record<string, string>;
-  data?: any;
+  data?: unknown;
 }
 
-interface PerformanceTest {
-  testName: string;
+interface PerformanceTest extends DetailedTestResult {
   category: 'Speed' | 'Memory' | 'Concurrency' | 'Stress' | 'API';
-  status: 'PASSED' | 'FAILED' | 'WARNING';
-  score: number;
-  duration: number;
-  metrics: any;
-  details: any;
-  issues?: string[];
-  recommendations?: string[];
+  metrics: PerformanceMetrics;
 }
 
 interface LoadTestResult {

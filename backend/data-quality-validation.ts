@@ -17,6 +17,8 @@ import * as path from 'path';
 import { parse } from 'csv-parse/sync';
 import { performance } from 'perf_hooks';
 import * as FormData from 'form-data';
+import { DetailedTestResult, TestDetails, DataQualityMetrics, EnrichedRecord, HealthcarePattern, ValidationReport, ValidationCategory, QualityThresholds } from '../shared/types/validation.types';
+import { Job } from '../shared/types/api.types';
 
 // ================================================================================
 // INTERFACES AND TYPES
@@ -25,41 +27,39 @@ import * as FormData from 'form-data';
 interface DataQualityConfig {
   baseUrl: string;
   testDataPath: string;
-  qualityThresholds: {
-    overallAccuracy: number;
-    websiteAccuracy: number;
-    phoneAccuracy: number;
-    addressAccuracy: number;
-    confidenceScore: number;
-    dataCompleteness: number;
-  };
-  healthcarePatterns: HealthcareValidationPattern[];
+  qualityThresholds: QualityThresholds;
+  healthcarePatterns: HealthcarePattern[];
 }
 
-interface HealthcareValidationPattern {
+// Use HealthcarePattern from shared types
+
+interface ValidationDetail {
   organizationName: string;
-  expectedBusinessType: string;
-  expectedWebsitePattern?: RegExp;
-  expectedPhoneFormat?: RegExp;
-  industry: string;
-  confidenceThreshold: number;
+  qualityScore: number;
+  hasWebsite: boolean;
+  hasPhone: boolean;
+  hasAddress: boolean;
+  confidenceScore: number;
 }
 
-interface DataQualityTest {
-  testName: string;
+interface PatternResult {
+  organizationName: string;
+  expectedType: string;
+  actualMatch: boolean;
+  confidence: number;
+  websitePatternMatch: boolean;
+  phoneFormatMatch: boolean;
+  issues: string[];
+}
+
+interface DataQualityTest extends DetailedTestResult {
   category: 'Accuracy' | 'Completeness' | 'Consistency' | 'Healthcare' | 'Export';
-  status: 'PASSED' | 'FAILED' | 'WARNING';
-  score: number;
-  duration: number;
-  details: any;
-  issues?: string[];
-  recommendations?: string[];
 }
 
 interface EnrichedDataAnalysis {
   organizationName: string;
-  originalData: any;
-  enrichedData: any;
+  originalData: Record<string, unknown>;
+  enrichedData: Record<string, unknown>;
   qualityMetrics: {
     hasWebsite: boolean;
     hasValidWebsite: boolean;
@@ -78,17 +78,8 @@ interface EnrichedDataAnalysis {
   overallQualityScore: number;
 }
 
-interface DataQualityReport {
-  timestamp: string;
+interface DataQualityReport extends ValidationReport {
   overallStatus: 'HIGH_QUALITY' | 'ACCEPTABLE_QUALITY' | 'POOR_QUALITY';
-  totalScore: number;
-  categories: {
-    accuracy: QualityCategory;
-    completeness: QualityCategory;
-    consistency: QualityCategory;
-    healthcare: QualityCategory;
-    export: QualityCategory;
-  };
   dataAnalysis: {
     totalRecords: number;
     highQualityRecords: number;
@@ -97,17 +88,10 @@ interface DataQualityReport {
     averageConfidenceScore: number;
     healthcareAccuracy: number;
   };
-  recommendations: string[];
-  actionItems: string[];
 }
 
-interface QualityCategory {
-  name: string;
-  score: number;
-  status: 'PASSED' | 'FAILED' | 'WARNING';
+interface QualityCategory extends ValidationCategory {
   tests: DataQualityTest[];
-  summary: string;
-  criticalIssues: string[];
 }
 
 // ================================================================================
@@ -244,8 +228,8 @@ class DataQualityValidation {
     try {
       // Check for existing recent job
       const jobsResponse = await axios.get(`${this.config.baseUrl}/api/jobs`);
-      const recentJob = jobsResponse.data.find((job: any) => 
-        job.status === 'completed' && 
+      const recentJob = jobsResponse.data.find((job: Job) => 
+        job.status === 'COMPLETED' && 
         new Date().getTime() - new Date(job.createdAt).getTime() < 3600000 // Within 1 hour
       );
 
@@ -324,7 +308,7 @@ class DataQualityValidation {
       // Analyze each record for accuracy
       let totalValidations = 0;
       let accurateRecords = 0;
-      const validationDetails: any[] = [];
+      const validationDetails: ValidationDetail[] = [];
 
       this.enrichedDataAnalysis = []; // Initialize analysis array
 
@@ -943,7 +927,7 @@ class DataQualityValidation {
     try {
       let patternMatches = 0;
       let totalHealthcareRecords = 0;
-      const patternResults: any[] = [];
+      const patternResults: PatternResult[] = [];
 
       for (const pattern of this.config.healthcarePatterns) {
         const matchingAnalysis = this.enrichedDataAnalysis.find(analysis => 
@@ -1348,7 +1332,7 @@ class DataQualityValidation {
   // HELPER METHODS FOR DATA ANALYSIS
   // ================================================================================
 
-  private async analyzeEnrichedRecord(item: any): Promise<EnrichedDataAnalysis> {
+  private async analyzeEnrichedRecord(item: Record<string, unknown>): Promise<EnrichedDataAnalysis> {
     const organizationName = item.originalData?.organization_name || 'Unknown';
     
     // Quality metrics analysis
@@ -1529,7 +1513,7 @@ class DataQualityValidation {
     };
   }
 
-  private async generateQualityRecommendations(categories: any, overallStatus: string): Promise<string[]> {
+  private async generateQualityRecommendations(categories: Record<string, QualityCategory>, overallStatus: string): Promise<string[]> {
     const recommendations: string[] = [];
 
     // Overall recommendations based on status
@@ -1548,7 +1532,7 @@ class DataQualityValidation {
     }
 
     // Category-specific recommendations
-    Object.entries(categories).forEach(([key, category]: [string, any]) => {
+    Object.entries(categories).forEach(([key, category]: [string, QualityCategory]) => {
       if (category.status === 'FAILED') {
         if (key === 'accuracy') {
           recommendations.push('🎯 Improve data matching algorithms and source accuracy');
@@ -1575,7 +1559,7 @@ class DataQualityValidation {
     return recommendations.filter((item, index) => recommendations.indexOf(item) === index);
   }
 
-  private async generateActionItems(categories: any, overallStatus: string): Promise<string[]> {
+  private async generateActionItems(categories: Record<string, QualityCategory>, overallStatus: string): Promise<string[]> {
     const actionItems: string[] = [];
 
     if (overallStatus === 'POOR_QUALITY') {
@@ -1594,7 +1578,7 @@ class DataQualityValidation {
     }
 
     // Add specific action items for failed categories
-    Object.entries(categories).forEach(([key, category]: [string, any]) => {
+    Object.entries(categories).forEach(([key, category]: [string, QualityCategory]) => {
       if (category.status === 'FAILED') {
         actionItems.push(`• Fix all failed tests in ${category.name}`);
       }

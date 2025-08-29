@@ -21,7 +21,7 @@ import type {
   BackendApiConfig,
   FileGenerationOptions,
   FormattingOptions,
-  EnrichmentResult
+  EnrichmentResult,
 } from '../types/actor.types';
 
 // Type exports for convenience
@@ -40,7 +40,7 @@ export type {
   ExportResponse,
   ExportConfiguration,
   ActorOutput,
-  EnrichmentResult
+  EnrichmentResult,
 } from '../types/actor.types';
 
 /**
@@ -54,9 +54,9 @@ export function createExportSystem(config: {
   const datasetManager = new DatasetManager(config.dataset);
   const exportFormatter = new ExportFormatter();
   const fileGenerator = new FileGenerator();
-  
+
   let integrationLayer: IntegrationLayer | undefined;
-  
+
   if (config.backend) {
     integrationLayer = new IntegrationLayer(
       datasetManager,
@@ -71,7 +71,7 @@ export function createExportSystem(config: {
     exportFormatter,
     fileGenerator,
     integrationLayer,
-    
+
     /**
      * Initialize all components
      */
@@ -82,7 +82,7 @@ export function createExportSystem(config: {
         await integrationLayer.initialize();
       }
     },
-    
+
     /**
      * Process and export enrichment results
      */
@@ -94,10 +94,10 @@ export function createExportSystem(config: {
         return {
           datasetStats: await datasetManager.storeEnrichmentResults(results),
           backendSyncStatus: 'skipped' as const,
-          exportFiles: []
+          exportFiles: [],
         };
       }
-    }
+    },
   };
 }
 
@@ -109,23 +109,23 @@ export const DEFAULT_EXPORT_CONFIGS = {
     batchSize: 100,
     maxRetries: 3,
     enableCompression: true,
-    validateData: true
+    validateData: true,
   } as DatasetConfig,
-  
+
   backend: {
     baseUrl: process.env.BACKEND_URL || 'http://localhost:3000',
     timeout: 30000,
     retryAttempts: 3,
-    enableWebhooks: true
+    enableWebhooks: true,
   } as BackendApiConfig,
-  
+
   fileGeneration: {
     compression: 'none',
     encoding: 'utf8',
     expirationHours: 24,
-    publicAccess: false
+    publicAccess: false,
   } as FileGenerationOptions,
-  
+
   formatting: {
     delimiter: ',',
     quoteStrings: true,
@@ -133,6 +133,6 @@ export const DEFAULT_EXPORT_CONFIGS = {
     includeHeaders: true,
     dateFormat: 'iso',
     numberFormat: 'decimal',
-    booleanFormat: 'true_false'
-  } as FormattingOptions
+    booleanFormat: 'true_false',
+  } as FormattingOptions,
 };

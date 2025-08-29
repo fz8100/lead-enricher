@@ -3,7 +3,9 @@
  * Comprehensive monitoring system for proxy health and performance
  */
 
-import { log } from '@apify/log';
+import { Log } from '@apify/log';
+
+const log = new Log();
 import { Actor } from 'apify';
 
 export interface HealthMetric {
@@ -84,7 +86,8 @@ export class ProxyHealthMonitor {
   private alerts: Map<string, HealthAlert> = new Map();
   private healthCheckInterval?: NodeJS.Timeout;
   private metricsCleanupInterval?: NodeJS.Timeout;
-  private groupHealthCache: Map<string, { timestamp: Date; health: any }> = new Map();
+  private groupHealthCache: Map<string, { timestamp: Date; health: any }> =
+    new Map();
 
   constructor(config: Partial<MonitoringConfig> = {}) {
     this.config = {
@@ -96,16 +99,16 @@ export class ProxyHealthMonitor {
         warningSuccessRate: 0.7,
         criticalResponseTime: 30000, // 30 seconds
         warningResponseTime: 10000, // 10 seconds
-        consecutiveFailures: 5
+        consecutiveFailures: 5,
       },
       autoRecovery: {
         enabled: true,
         maxRetries: 3,
-        retryDelay: 60
+        retryDelay: 60,
       },
       realTimeUpdates: true,
       enableNotifications: true,
-      ...config
+      ...config,
     };
 
     if (this.config.enabled) {
@@ -115,7 +118,7 @@ export class ProxyHealthMonitor {
     log.info('ProxyHealthMonitor: Initialized', {
       enabled: this.config.enabled,
       healthCheckInterval: this.config.healthCheckInterval,
-      alertThresholds: this.config.alertThresholds
+      alertThresholds: this.config.alertThresholds,
     });
   }
 
@@ -141,7 +144,7 @@ export class ProxyHealthMonitor {
       success,
       statusCode,
       errorType,
-      platform
+      platform,
     };
 
     // Store metric
@@ -161,7 +164,7 @@ export class ProxyHealthMonitor {
       groupName,
       success,
       responseTime,
-      statusCode
+      statusCode,
     });
   }
 
@@ -170,41 +173,49 @@ export class ProxyHealthMonitor {
    */
   private updateProxyStatus(proxyUrl: string, groupName: string): void {
     const metrics = this.getRecentMetrics(proxyUrl, 15 * 60 * 1000); // Last 15 minutes
-    
+
     if (metrics.length === 0) {
       return;
     }
 
     const successful = metrics.filter(m => m.success).length;
     const successRate = successful / metrics.length;
-    const avgResponseTime = metrics.reduce((sum, m) => sum + m.responseTime, 0) / metrics.length;
-    const recentErrors = metrics.filter(m => !m.success && 
-      Date.now() - m.timestamp.getTime() < 5 * 60 * 1000).length; // Last 5 minutes
-    
-    const lastSuccess = metrics.filter(m => m.success).sort((a, b) => 
-      b.timestamp.getTime() - a.timestamp.getTime())[0]?.timestamp || null;
-    
-    const lastFailure = metrics.filter(m => !m.success).sort((a, b) => 
-      b.timestamp.getTime() - a.timestamp.getTime())[0]?.timestamp || null;
+    const avgResponseTime =
+      metrics.reduce((sum, m) => sum + m.responseTime, 0) / metrics.length;
+    const recentErrors = metrics.filter(
+      m => !m.success && Date.now() - m.timestamp.getTime() < 5 * 60 * 1000
+    ).length; // Last 5 minutes
+
+    const lastSuccess =
+      metrics
+        .filter(m => m.success)
+        .sort((a, b) => b.timestamp.getTime() - a.timestamp.getTime())[0]
+        ?.timestamp || null;
+
+    const lastFailure =
+      metrics
+        .filter(m => !m.success)
+        .sort((a, b) => b.timestamp.getTime() - a.timestamp.getTime())[0]
+        ?.timestamp || null;
 
     // Calculate health score
     let healthScore = 100;
-    
+
     // Success rate impact (50% of score)
     healthScore -= (1 - successRate) * 50;
-    
+
     // Response time impact (30% of score)
     const responseTimePenalty = Math.min(30, (avgResponseTime / 1000) * 3); // 3 points per second
     healthScore -= responseTimePenalty;
-    
+
     // Recent errors impact (20% of score)
     healthScore -= Math.min(20, recentErrors * 4); // 4 points per recent error
-    
+
     healthScore = Math.max(0, Math.min(100, healthScore));
 
     // Determine status
     let status: 'healthy' | 'degraded' | 'critical' | 'down' = 'healthy';
-    
+
     if (successRate === 0 && metrics.length > 5) {
       status = 'down';
     } else if (healthScore < 30) {
@@ -218,14 +229,14 @@ export class ProxyHealthMonitor {
 
     // Identify issues
     const issues: HealthIssue[] = [];
-    
+
     if (successRate < this.config.alertThresholds.criticalSuccessRate) {
       issues.push({
         severity: 'critical',
         type: 'availability',
         message: `Success rate critically low: ${(successRate * 100).toFixed(1)}%`,
         timestamp: new Date(),
-        recommendation: 'Consider removing proxy from rotation immediately'
+        recommendation: 'Consider removing proxy from rotation immediately',
       });
     } else if (successRate < this.config.alertThresholds.warningSuccessRate) {
       issues.push({
@@ -233,7 +244,7 @@ export class ProxyHealthMonitor {
         type: 'availability',
         message: `Success rate below threshold: ${(successRate * 100).toFixed(1)}%`,
         timestamp: new Date(),
-        recommendation: 'Monitor closely and consider reducing usage'
+        recommendation: 'Monitor closely and consider reducing usage',
       });
     }
 
@@ -243,15 +254,17 @@ export class ProxyHealthMonitor {
         type: 'performance',
         message: `Response time critically high: ${avgResponseTime.toFixed(0)}ms`,
         timestamp: new Date(),
-        recommendation: 'Check proxy server performance or switch providers'
+        recommendation: 'Check proxy server performance or switch providers',
       });
-    } else if (avgResponseTime > this.config.alertThresholds.warningResponseTime) {
+    } else if (
+      avgResponseTime > this.config.alertThresholds.warningResponseTime
+    ) {
       issues.push({
         severity: 'medium',
         type: 'performance',
         message: `Response time high: ${avgResponseTime.toFixed(0)}ms`,
         timestamp: new Date(),
-        recommendation: 'Monitor performance and consider optimization'
+        recommendation: 'Monitor performance and consider optimization',
       });
     }
 
@@ -261,7 +274,8 @@ export class ProxyHealthMonitor {
         type: 'availability',
         message: `Multiple recent failures: ${recentErrors} errors in last 5 minutes`,
         timestamp: new Date(),
-        recommendation: 'Investigate proxy stability and consider temporary removal'
+        recommendation:
+          'Investigate proxy stability and consider temporary removal',
       });
     }
 
@@ -276,10 +290,10 @@ export class ProxyHealthMonitor {
         totalRequests: metrics.length,
         recentErrors,
         lastSuccess,
-        lastFailure
+        lastFailure,
       },
       issues,
-      uptime
+      uptime,
     };
 
     this.proxyStatuses.set(proxyUrl, proxyStatus);
@@ -288,13 +302,17 @@ export class ProxyHealthMonitor {
   /**
    * Calculate uptime percentages for different time windows
    */
-  private calculateUptime(proxyUrl: string): { last24h: number; last1h: number; last15m: number } {
+  private calculateUptime(proxyUrl: string): {
+    last24h: number;
+    last1h: number;
+    last15m: number;
+  } {
     const now = Date.now();
-    
+
     const metrics24h = this.getRecentMetrics(proxyUrl, 24 * 60 * 60 * 1000);
     const metrics1h = this.getRecentMetrics(proxyUrl, 60 * 60 * 1000);
     const metrics15m = this.getRecentMetrics(proxyUrl, 15 * 60 * 1000);
-    
+
     const calcUptime = (metrics: HealthMetric[]): number => {
       if (metrics.length === 0) return 100;
       const successful = metrics.filter(m => m.success).length;
@@ -304,24 +322,31 @@ export class ProxyHealthMonitor {
     return {
       last24h: calcUptime(metrics24h),
       last1h: calcUptime(metrics1h),
-      last15m: calcUptime(metrics15m)
+      last15m: calcUptime(metrics15m),
     };
   }
 
   /**
    * Get recent metrics for a proxy within time window
    */
-  private getRecentMetrics(proxyUrl: string, timeWindowMs: number): HealthMetric[] {
+  private getRecentMetrics(
+    proxyUrl: string,
+    timeWindowMs: number
+  ): HealthMetric[] {
     const metrics = this.healthMetrics.get(proxyUrl) || [];
     const cutoffTime = Date.now() - timeWindowMs;
-    
+
     return metrics.filter(m => m.timestamp.getTime() >= cutoffTime);
   }
 
   /**
    * Check for alert conditions and create alerts
    */
-  private checkForAlerts(proxyUrl: string, groupName: string, metric: HealthMetric): void {
+  private checkForAlerts(
+    proxyUrl: string,
+    groupName: string,
+    metric: HealthMetric
+  ): void {
     if (!this.config.enableNotifications) return;
 
     const status = this.proxyStatuses.get(proxyUrl);
@@ -339,17 +364,17 @@ export class ProxyHealthMonitor {
         message: `Proxy health is ${status.status} - Success rate: ${(status.metrics.successRate * 100).toFixed(1)}%, Health score: ${status.healthScore.toFixed(0)}`,
         timestamp: new Date(),
         acknowledged: false,
-        autoResolved: false
+        autoResolved: false,
       };
 
       this.alerts.set(alertId, alert);
-      
+
       log.error('ProxyHealthMonitor: Critical alert generated', {
         proxyUrl: this.maskProxyUrl(proxyUrl),
         groupName,
         status: status.status,
         healthScore: status.healthScore,
-        successRate: status.metrics.successRate
+        successRate: status.metrics.successRate,
       });
     }
     // Warning alerts
@@ -362,16 +387,16 @@ export class ProxyHealthMonitor {
         message: `Proxy performance degraded - Health score: ${status.healthScore.toFixed(0)}, Response time: ${status.metrics.avgResponseTime.toFixed(0)}ms`,
         timestamp: new Date(),
         acknowledged: false,
-        autoResolved: false
+        autoResolved: false,
       };
 
       this.alerts.set(alertId, alert);
-      
-      log.warn('ProxyHealthMonitor: Warning alert generated', {
+
+      log.warning('ProxyHealthMonitor: Warning alert generated', {
         proxyUrl: this.maskProxyUrl(proxyUrl),
         groupName,
         healthScore: status.healthScore,
-        avgResponseTime: status.metrics.avgResponseTime
+        avgResponseTime: status.metrics.avgResponseTime,
       });
     }
 
@@ -384,23 +409,26 @@ export class ProxyHealthMonitor {
   /**
    * Attempt automatic recovery for down proxies
    */
-  private async attemptAutoRecovery(proxyUrl: string, groupName: string): Promise<void> {
+  private async attemptAutoRecovery(
+    proxyUrl: string,
+    groupName: string
+  ): Promise<void> {
     log.info('ProxyHealthMonitor: Attempting auto-recovery', {
       proxyUrl: this.maskProxyUrl(proxyUrl),
-      groupName
+      groupName,
     });
 
     // Basic recovery: wait and test
     await this.sleep(this.config.autoRecovery.retryDelay * 1000);
-    
+
     // This would typically involve re-testing the proxy
     // For now, we'll simulate a recovery test
     const recoverySuccess = Math.random() > 0.5; // 50% chance of recovery
-    
+
     if (recoverySuccess) {
       log.info('ProxyHealthMonitor: Auto-recovery successful', {
         proxyUrl: this.maskProxyUrl(proxyUrl),
-        groupName
+        groupName,
       });
 
       // Update status to reflect recovery
@@ -411,9 +439,9 @@ export class ProxyHealthMonitor {
         this.proxyStatuses.set(proxyUrl, status);
       }
     } else {
-      log.warn('ProxyHealthMonitor: Auto-recovery failed', {
+      log.warning('ProxyHealthMonitor: Auto-recovery failed', {
         proxyUrl: this.maskProxyUrl(proxyUrl),
-        groupName
+        groupName,
       });
     }
   }
@@ -428,13 +456,16 @@ export class ProxyHealthMonitor {
     }, this.config.healthCheckInterval * 1000);
 
     // Metrics cleanup interval
-    this.metricsCleanupInterval = setInterval(() => {
-      this.cleanupOldMetrics();
-    }, 60 * 60 * 1000); // Every hour
+    this.metricsCleanupInterval = setInterval(
+      () => {
+        this.cleanupOldMetrics();
+      },
+      60 * 60 * 1000
+    ); // Every hour
 
     log.info('ProxyHealthMonitor: Monitoring started', {
       healthCheckInterval: this.config.healthCheckInterval,
-      metricsRetentionPeriod: this.config.metricsRetentionPeriod
+      metricsRetentionPeriod: this.config.metricsRetentionPeriod,
     });
   }
 
@@ -444,7 +475,7 @@ export class ProxyHealthMonitor {
   private performHealthChecks(): void {
     for (const [proxyUrl, metrics] of this.healthMetrics.entries()) {
       if (metrics.length === 0) continue;
-      
+
       const groupName = metrics[metrics.length - 1].groupName;
       this.updateProxyStatus(proxyUrl, groupName);
     }
@@ -454,7 +485,7 @@ export class ProxyHealthMonitor {
 
     log.debug('ProxyHealthMonitor: Health check completed', {
       trackedProxies: this.healthMetrics.size,
-      activeAlerts: this.alerts.size
+      activeAlerts: this.alerts.size,
     });
   }
 
@@ -462,13 +493,16 @@ export class ProxyHealthMonitor {
    * Clean up old metrics to prevent memory growth
    */
   private cleanupOldMetrics(): void {
-    const cutoffTime = Date.now() - (this.config.metricsRetentionPeriod * 60 * 60 * 1000);
+    const cutoffTime =
+      Date.now() - this.config.metricsRetentionPeriod * 60 * 60 * 1000;
     let totalRemoved = 0;
 
     for (const [proxyUrl, metrics] of this.healthMetrics.entries()) {
-      const filteredMetrics = metrics.filter(m => m.timestamp.getTime() >= cutoffTime);
+      const filteredMetrics = metrics.filter(
+        m => m.timestamp.getTime() >= cutoffTime
+      );
       const removedCount = metrics.length - filteredMetrics.length;
-      
+
       if (removedCount > 0) {
         this.healthMetrics.set(proxyUrl, filteredMetrics);
         totalRemoved += removedCount;
@@ -484,7 +518,7 @@ export class ProxyHealthMonitor {
     if (totalRemoved > 0) {
       log.debug('ProxyHealthMonitor: Cleaned up old metrics', {
         removedMetrics: totalRemoved,
-        activeProxies: this.healthMetrics.size
+        activeProxies: this.healthMetrics.size,
       });
     }
   }
@@ -497,16 +531,20 @@ export class ProxyHealthMonitor {
 
     for (const [alertId, alert] of this.alerts.entries()) {
       const status = this.proxyStatuses.get(alert.proxyUrl);
-      
+
       // Auto-resolve if proxy is now healthy
-      if (status && (status.status === 'healthy' || status.status === 'degraded')) {
+      if (
+        status &&
+        (status.status === 'healthy' || status.status === 'degraded')
+      ) {
         alert.autoResolved = true;
         resolvedAlerts.push(alertId);
       }
-      
+
       // Remove old acknowledged alerts
       const alertAge = Date.now() - alert.timestamp.getTime();
-      if (alert.acknowledged && alertAge > 24 * 60 * 60 * 1000) { // 24 hours
+      if (alert.acknowledged && alertAge > 24 * 60 * 60 * 1000) {
+        // 24 hours
         resolvedAlerts.push(alertId);
       }
     }
@@ -517,7 +555,7 @@ export class ProxyHealthMonitor {
 
     if (resolvedAlerts.length > 0) {
       log.debug('ProxyHealthMonitor: Cleaned up resolved alerts', {
-        resolvedCount: resolvedAlerts.length
+        resolvedCount: resolvedAlerts.length,
       });
     }
   }
@@ -526,8 +564,9 @@ export class ProxyHealthMonitor {
    * Get current health status for all proxies
    */
   public getHealthStatuses(): ProxyHealthStatus[] {
-    return Array.from(this.proxyStatuses.values())
-      .sort((a, b) => b.healthScore - a.healthScore); // Sort by health score descending
+    return Array.from(this.proxyStatuses.values()).sort(
+      (a, b) => b.healthScore - a.healthScore
+    ); // Sort by health score descending
   }
 
   /**
@@ -581,27 +620,35 @@ export class ProxyHealthMonitor {
       avgSuccessRate: number;
       avgResponseTime: number;
       topPerformingProxies: Array<{ proxyUrl: string; healthScore: number }>;
-      poorestPerformingProxies: Array<{ proxyUrl: string; healthScore: number }>;
+      poorestPerformingProxies: Array<{
+        proxyUrl: string;
+        healthScore: number;
+      }>;
     };
   } {
     const statuses = this.getHealthStatuses();
-    
+
     const healthyCount = statuses.filter(s => s.status === 'healthy').length;
     const degradedCount = statuses.filter(s => s.status === 'degraded').length;
     const criticalCount = statuses.filter(s => s.status === 'critical').length;
     const downCount = statuses.filter(s => s.status === 'down').length;
-    
-    const avgHealthScore = statuses.length > 0 
-      ? statuses.reduce((sum, s) => sum + s.healthScore, 0) / statuses.length 
-      : 0;
-    
-    const avgSuccessRate = statuses.length > 0 
-      ? statuses.reduce((sum, s) => sum + s.metrics.successRate, 0) / statuses.length 
-      : 0;
-    
-    const avgResponseTime = statuses.length > 0 
-      ? statuses.reduce((sum, s) => sum + s.metrics.avgResponseTime, 0) / statuses.length 
-      : 0;
+
+    const avgHealthScore =
+      statuses.length > 0
+        ? statuses.reduce((sum, s) => sum + s.healthScore, 0) / statuses.length
+        : 0;
+
+    const avgSuccessRate =
+      statuses.length > 0
+        ? statuses.reduce((sum, s) => sum + s.metrics.successRate, 0) /
+          statuses.length
+        : 0;
+
+    const avgResponseTime =
+      statuses.length > 0
+        ? statuses.reduce((sum, s) => sum + s.metrics.avgResponseTime, 0) /
+          statuses.length
+        : 0;
 
     // Get oldest metric timestamp
     let oldestMetric: Date | null = null;
@@ -614,8 +661,10 @@ export class ProxyHealthMonitor {
       }
     }
 
-    const totalMetrics = Array.from(this.healthMetrics.values())
-      .reduce((sum, metrics) => sum + metrics.length, 0);
+    const totalMetrics = Array.from(this.healthMetrics.values()).reduce(
+      (sum, metrics) => sum + metrics.length,
+      0
+    );
 
     return {
       overview: {
@@ -625,30 +674,28 @@ export class ProxyHealthMonitor {
         criticalProxies: criticalCount,
         downProxies: downCount,
         activeAlerts: this.getActiveAlerts().length,
-        avgHealthScore
+        avgHealthScore,
       },
       metrics: {
         totalMetricsStored: totalMetrics,
         oldestMetric,
-        metricsRetentionHours: this.config.metricsRetentionPeriod
+        metricsRetentionHours: this.config.metricsRetentionPeriod,
       },
       performance: {
         avgSuccessRate,
         avgResponseTime,
-        topPerformingProxies: statuses
-          .slice(0, 5)
-          .map(s => ({ 
-            proxyUrl: this.maskProxyUrl(s.proxyUrl), 
-            healthScore: s.healthScore 
-          })),
+        topPerformingProxies: statuses.slice(0, 5).map(s => ({
+          proxyUrl: this.maskProxyUrl(s.proxyUrl),
+          healthScore: s.healthScore,
+        })),
         poorestPerformingProxies: statuses
           .slice(-5)
           .reverse()
-          .map(s => ({ 
-            proxyUrl: this.maskProxyUrl(s.proxyUrl), 
-            healthScore: s.healthScore 
-          }))
-      }
+          .map(s => ({
+            proxyUrl: this.maskProxyUrl(s.proxyUrl),
+            healthScore: s.healthScore,
+          })),
+      },
     };
   }
 
@@ -662,23 +709,26 @@ export class ProxyHealthMonitor {
     recentMetrics: Record<string, HealthMetric[]>;
   } {
     const recentMetrics: Record<string, HealthMetric[]> = {};
-    
+
     // Export last hour of metrics for each proxy
     for (const [proxyUrl, metrics] of this.healthMetrics.entries()) {
-      recentMetrics[this.maskProxyUrl(proxyUrl)] = this.getRecentMetrics(proxyUrl, 60 * 60 * 1000);
+      recentMetrics[this.maskProxyUrl(proxyUrl)] = this.getRecentMetrics(
+        proxyUrl,
+        60 * 60 * 1000
+      );
     }
 
     return {
       config: this.config,
       statuses: this.getHealthStatuses().map(status => ({
         ...status,
-        proxyUrl: this.maskProxyUrl(status.proxyUrl)
+        proxyUrl: this.maskProxyUrl(status.proxyUrl),
       })),
       alerts: Array.from(this.alerts.values()).map(alert => ({
         ...alert,
-        proxyUrl: this.maskProxyUrl(alert.proxyUrl)
+        proxyUrl: this.maskProxyUrl(alert.proxyUrl),
       })),
-      recentMetrics
+      recentMetrics,
     };
   }
 
@@ -698,7 +748,7 @@ export class ProxyHealthMonitor {
     }
 
     log.info('ProxyHealthMonitor: Configuration updated', {
-      changes: Object.keys(newConfig)
+      changes: Object.keys(newConfig),
     });
   }
 
@@ -741,7 +791,7 @@ export class ProxyHealthMonitor {
    */
   public destroy(): void {
     this.stopMonitoring();
-    
+
     this.healthMetrics.clear();
     this.proxyStatuses.clear();
     this.alerts.clear();

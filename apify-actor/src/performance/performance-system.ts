@@ -11,13 +11,10 @@ export {
   ConcurrencyManager,
   PerformanceMonitor,
   BatchOptimizer,
-  ResourceManager
+  ResourceManager,
 } from './index';
 
-export type {
-  PerformanceSystem,
-  PerformanceSystemConfig
-} from './index';
+export type { PerformanceSystem, PerformanceSystemConfig } from './index';
 
 // Re-export all types
 export * from './types';

@@ -51,7 +51,7 @@ export default function Jobs() {
       const response = await jobsApi.getJobs();
       setState(prev => ({
         ...prev,
-        jobs: response.data ?? [],
+        jobs: response.jobs ?? [],
         loading: false,
         refreshing: false,
         error: null,

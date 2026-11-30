@@ -46,7 +46,7 @@ if [ ! -f .env ]; then
 NODE_ENV=development
 PORT=3001
 DATABASE_URL=file:./prisma/dev.db
-APIFY_TOKEN=REMOVED_APIFY_TOKEN
+APIFY_TOKEN=your_apify_api_token
 EOF
     echo "Environment file created."
 else

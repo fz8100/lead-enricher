@@ -120,3 +120,8 @@ coverage/
 # Production builds
 /build
 /dist
+# Local tooling
+.claude/
+.vscode/
+*.tsbuildinfo
+nul

@@ -1,11 +1,24 @@
 {
   "csvData": "First Name,Last Name,Name,Organization Name,Organization Phone,Email,Personal Email,Title,City,Organization State,Country,Domain,Industry\nJohn,Doe,John Doe,Acme Healthcare,,john.doe@acme-health.com,,Chief Medical Officer,New York,NY,USA,acme-health.com,Healthcare\nJane,Smith,Jane Smith,MedTech Solutions,555-123-4567,jane.smith@medtech.com,,VP of Operations,Los Angeles,CA,USA,medtech.com,Medical Technology",
-  "settings": {
-    "maxConcurrency": 1,
-    "requestDelay": 1000,
-    "timeout": 30000,
+  "jobId": "test_job_001",
+  "config": {
+    "maxConcurrentRequests": 1,
+    "requestDelayMin": 1000,
+    "requestDelayMax": 3000,
+    "enableResidentialProxies": true,
+    "confidenceThresholds": {
+      "high": 85,
+      "medium": 70,
+      "low": 50
+    },
+    "retrySettings": {
+      "maxRetries": 3,
+      "backoffMultiplier": 2,
+      "initialDelay": 1000
+    },
     "enableGooglePlaces": true,
     "enableYelp": true,
-    "confidenceThreshold": 70
+    "userAgentRotation": true,
+    "sessionTimeoutMinutes": 30
   }
 }

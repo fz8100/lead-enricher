@@ -127,6 +127,7 @@ export class ApifyService {
       const run = await this.client.actor(this.actorId).start(input, {
         timeout: 3600000, // 1 hour timeout
         memory: 4096 // 4GB memory
+        // Use latest build automatically
       });
 
       logger.info('Apify actor run started successfully', {

@@ -114,7 +114,7 @@ export interface DashboardWidget {
 export const PRODUCTION_MONITORING_CONFIG: ApifyMonitoringConfig = {
   actorId: 'lead-enricher-actor',
   userId: 'faizy4826',
-  apiToken: 'REMOVED_APIFY_TOKEN',
+  apiToken: process.env.APIFY_TOKEN || '',
   
   webhooks: [
     {

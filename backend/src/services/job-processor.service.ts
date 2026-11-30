@@ -355,19 +355,33 @@ export class JobProcessorService {
       try {
         // Find the corresponding lead
         const originalData = enrichedItem.originalData as Record<string, string>;
+        
+        
+        
         const lead = await db.lead.findFirst({
           where: {
             jobId,
             OR: [
-              { email: originalData.email as string },
-              { 
+              // Match by email
+              ...(originalData["Email"] && [{ email: originalData["Email"] as string }]),
+              // Match by organization phone
+              ...(originalData["Organization Phone"] && [{ organizationPhone: originalData["Organization Phone"] as string }]),
+              // Match by name combination
+              ...(originalData["Name"] && originalData["Organization Name"] && [{
                 AND: [
-                  { firstName: originalData.first_name as string },
-                  { lastName: originalData.last_name as string },
-                  { organizationName: originalData.organization_name as string }
+                  { name: originalData["Name"] as string },
+                  { organizationName: originalData["Organization Name"] as string }
                 ]
-              }
-            ]
+              }]),
+              // Match by first+last+organization
+              ...(originalData["First Name"] && originalData["Last Name"] && originalData["Organization Name"] && [{
+                AND: [
+                  { firstName: originalData["First Name"] as string },
+                  { lastName: originalData["Last Name"] as string },
+                  { organizationName: originalData["Organization Name"] as string }
+                ]
+              }])
+            ].flat()
           }
         });
 

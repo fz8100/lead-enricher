@@ -554,7 +554,7 @@ export const createRequestLogger = () => {
           ...(req.user && { 
             user: { 
               id: String(req.user.id), 
-              ...(req.user.email && { email: String(req.user.email) })
+              email: req.user.email ? String(req.user.email) : undefined
             }
           }),
           ip: req.ip || req.connection.remoteAddress,

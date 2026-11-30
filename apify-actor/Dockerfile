@@ -1,49 +1,36 @@
-# Production-ready Dockerfile for Lead Enricher Apify Actor
-FROM apify/actor-node:18
+# Lead Enricher Apify Actor
+FROM apify/actor-node-puppeteer-chrome
 
-# Copy package files
-COPY package*.json ./
+# Memory optimization environment variables
+ENV NODE_ENV=production \
+    PUPPETEER_SKIP_CHROMIUM_DOWNLOAD=true \
+    NODE_OPTIONS="--max_old_space_size=1024 --expose-gc" \
+    UV_THREADPOOL_SIZE=4 \
+    MALLOC_TRIM_THRESHOLD=100000
 
-# Install dependencies with production optimization
-RUN npm ci --only=production --silent \
-    && npm cache clean --force \
-    && rm -rf /tmp/* /var/tmp/*
+# Copy package files first for better Docker layer caching
+COPY package.json package-lock.json ./
 
-# Copy source code and configuration
-COPY . ./
+# Install dependencies with memory optimizations
+RUN npm ci --omit=dev --no-audit --no-fund --prefer-offline \
+    && npm cache clean --force
 
-# Build TypeScript to JavaScript
-RUN npm run build
+# Copy source code and configuration files
+COPY dist ./dist
+COPY input_schema.json ./
+COPY README.md ./
 
-# Remove development dependencies and source files to reduce image size
-RUN rm -rf src/ tsconfig.json *.ts \
-    && npm prune --production \
-    && rm -rf node_modules/typescript \
-    && rm -rf node_modules/@types \
-    && rm -rf node_modules/ts-node
+# Create cache directory for optimization
+RUN mkdir -p .cache && chmod 755 .cache
 
-# Set production environment
-ENV NODE_ENV=production
-ENV APIFY_LOCAL_STORAGE_DIR=/apify_storage
-ENV APIFY_TOKEN=REMOVED_APIFY_TOKEN
+# Set resource limits for better cost control
+LABEL memory_limit="1GB" \
+      cpu_limit="1.0" \
+      cost_optimization="enabled"
 
-# Optimize for production
-ENV NODE_OPTIONS="--max-old-space-size=4096"
-
-# Create non-root user for security
-RUN addgroup --gid 1001 --system apify && \
-    adduser --no-create-home --shell /bin/false --disabled-password --uid 1001 --system --group apify
-
-# Set proper permissions
-RUN chown -R apify:apify /usr/src/app && \
-    chown -R apify:apify /apify_storage
-
-# Switch to non-root user
-USER apify
-
-# Health check
+# Health check for monitoring
 HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
-    CMD node -e "console.log('Actor health check passed')" || exit 1
+    CMD node -e "console.log('Health check passed')" || exit 1
 
-# Run the compiled application
-CMD npm start
+# Run the actor with memory optimization flags
+CMD ["npm", "start"]

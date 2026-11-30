@@ -7,17 +7,21 @@ import { logger } from '../utils/logger';
 import { RequestTimingManager } from '../utils/request-timing';
 
 export interface RateLimitConfig {
-  windowMs: number;                    // Time window in milliseconds
-  maxRequests: number;                 // Maximum requests per window
-  skipOnSuccess: boolean;              // Skip rate limiting on successful requests
-  healthcareMultiplier: number;        // Slowdown for healthcare requests
-  platformLimits: Record<string, {     // Platform-specific limits
-    maxRequests: number;
-    windowMs: number;
-  }>;
-  adaptiveScaling: boolean;            // Adjust limits based on success rate
-  burstAllowance: number;             // Allow bursts up to this multiplier
-  peakHourAdjustment: number;         // Additional slowdown during peak hours
+  windowMs: number; // Time window in milliseconds
+  maxRequests: number; // Maximum requests per window
+  skipOnSuccess: boolean; // Skip rate limiting on successful requests
+  healthcareMultiplier: number; // Slowdown for healthcare requests
+  platformLimits: Record<
+    string,
+    {
+      // Platform-specific limits
+      maxRequests: number;
+      windowMs: number;
+    }
+  >;
+  adaptiveScaling: boolean; // Adjust limits based on success rate
+  burstAllowance: number; // Allow bursts up to this multiplier
+  peakHourAdjustment: number; // Additional slowdown during peak hours
 }
 
 export interface RateLimitState {
@@ -36,10 +40,10 @@ export interface RateLimitState {
 
 export interface RateLimitResult {
   allowed: boolean;
-  retryAfter?: number;                 // Milliseconds to wait
+  retryAfter?: number; // Milliseconds to wait
   reason?: string;
-  currentRate: number;                 // Requests per second
-  recommendedDelay: number;            // Suggested delay for next request
+  currentRate: number; // Requests per second
+  recommendedDelay: number; // Suggested delay for next request
 }
 
 export class RateLimitMiddleware {
@@ -48,36 +52,33 @@ export class RateLimitMiddleware {
   private timingManager: RequestTimingManager;
   private platformStates: Map<string, RateLimitState> = new Map();
 
-  constructor(
-    timingManager: RequestTimingManager,
-    config?: Partial<RateLimitConfig>
-  ) {
+  constructor(timingManager: RequestTimingManager, config?: Partial<RateLimitConfig>) {
     this.timingManager = timingManager;
     this.config = {
-      windowMs: 60000,                    // 1 minute window
-      maxRequests: 30,                    // 30 requests per minute default
+      windowMs: 60000, // 1 minute window
+      maxRequests: 30, // 30 requests per minute default
       skipOnSuccess: false,
-      healthcareMultiplier: 0.8,          // 20% slower for healthcare
+      healthcareMultiplier: 0.8, // 20% slower for healthcare
       platformLimits: {
-        'google': {
-          maxRequests: 20,                // More conservative for Google
-          windowMs: 60000
+        google: {
+          maxRequests: 20, // More conservative for Google
+          windowMs: 60000,
         },
-        'yelp': {
-          maxRequests: 25,                // Slightly more permissive for Yelp
-          windowMs: 60000
-        }
+        yelp: {
+          maxRequests: 25, // Slightly more permissive for Yelp
+          windowMs: 60000,
+        },
       },
       adaptiveScaling: true,
-      burstAllowance: 1.5,                // Allow 50% burst
-      peakHourAdjustment: 0.7,            // 30% slower during peak hours
-      ...config
+      burstAllowance: 1.5, // Allow 50% burst
+      peakHourAdjustment: 0.7, // 30% slower during peak hours
+      ...config,
     };
 
     this.state = this.initializeState();
 
     logger.info('RateLimitMiddleware: Initialized', {
-      config: this.config
+      config: this.config,
     });
   }
 
@@ -91,37 +92,37 @@ export class RateLimitMiddleware {
     operation?: string;
   }): Promise<RateLimitResult> {
     const now = Date.now();
-    
+
     // Get platform-specific state
     const platformState = this.getPlatformState(request.platform);
-    
+
     // Clean old requests from window
     this.cleanOldRequests(platformState, now);
-    
+
     // Calculate current limits
     const limits = this.calculateCurrentLimits(request, platformState);
-    
+
     // Check if request is allowed
     const currentRequests = platformState.requests.length;
     const allowed = this.isRequestAllowed(currentRequests, limits, platformState);
-    
+
     if (!allowed) {
       const retryAfter = this.calculateRetryAfter(limits, platformState);
-      
+
       logger.warn('RateLimitMiddleware: Request rate limited', {
         platform: request.platform,
         currentRequests,
         maxAllowed: limits.maxRequests,
         retryAfter,
-        operation: request.operation
+        operation: request.operation,
       });
-      
+
       return {
         allowed: false,
         retryAfter,
         reason: 'Rate limit exceeded',
         currentRate: this.calculateCurrentRate(platformState),
-        recommendedDelay: retryAfter
+        recommendedDelay: retryAfter,
       };
     }
 
@@ -133,13 +134,13 @@ export class RateLimitMiddleware {
       currentRequests,
       maxAllowed: limits.maxRequests,
       recommendedDelay,
-      operation: request.operation
+      operation: request.operation,
     });
 
     return {
       allowed: true,
       currentRate: this.calculateCurrentRate(platformState),
-      recommendedDelay
+      recommendedDelay,
     };
   }
 
@@ -153,13 +154,13 @@ export class RateLimitMiddleware {
     responseTime?: number;
   }): void {
     const platformState = this.getPlatformState(request.platform);
-    
+
     // Add request to tracking
     platformState.requests.push({
       timestamp: Date.now(),
       platform: request.platform,
       success: request.success,
-      isHealthcare: request.isHealthcare || false
+      isHealthcare: request.isHealthcare || false,
     });
 
     // Update success rate
@@ -176,7 +177,7 @@ export class RateLimitMiddleware {
       platform: request.platform,
       success: request.success,
       successRate: platformState.successRate,
-      consecutiveFailures: platformState.consecutiveFailures
+      consecutiveFailures: platformState.consecutiveFailures,
     });
   }
 
@@ -184,41 +185,44 @@ export class RateLimitMiddleware {
    * Get current rate limiting statistics
    */
   public getStats(): {
-    global: RateLimitState & { currentRate: number; };
-    platforms: Record<string, RateLimitState & { currentRate: number; }>;
+    global: RateLimitState & { currentRate: number };
+    platforms: Record<string, RateLimitState & { currentRate: number }>;
   } {
     const globalStats = {
       ...this.state,
-      currentRate: this.calculateCurrentRate(this.state)
+      currentRate: this.calculateCurrentRate(this.state),
     };
 
-    const platformStats: Record<string, RateLimitState & { currentRate: number; }> = {};
+    const platformStats: Record<string, RateLimitState & { currentRate: number }> = {};
     for (const [platform, state] of this.platformStates) {
       platformStats[platform] = {
         ...state,
-        currentRate: this.calculateCurrentRate(state)
+        currentRate: this.calculateCurrentRate(state),
       };
     }
 
     return {
       global: globalStats,
-      platforms: platformStats
+      platforms: platformStats,
     };
   }
 
   /**
    * Adjust rate limits based on performance
    */
-  public adjustLimits(platform: string, adjustment: {
-    successRate?: number;
-    responseTime?: number;
-    errorRate?: number;
-  }): void {
+  public adjustLimits(
+    platform: string,
+    adjustment: {
+      successRate?: number;
+      responseTime?: number;
+      errorRate?: number;
+    }
+  ): void {
     if (!this.config.adaptiveScaling) return;
 
     // const platformState = this.getPlatformState(platform);
     const platformConfig = this.config.platformLimits[platform];
-    
+
     if (!platformConfig) return;
 
     let multiplier = 1.0;
@@ -236,26 +240,28 @@ export class RateLimitMiddleware {
 
     // Adjust based on response time
     if (adjustment.responseTime !== undefined) {
-      if (adjustment.responseTime > 10000) { // > 10 seconds
+      if (adjustment.responseTime > 10000) {
+        // > 10 seconds
         multiplier *= 0.6;
-      } else if (adjustment.responseTime > 5000) { // > 5 seconds
+      } else if (adjustment.responseTime > 5000) {
+        // > 5 seconds
         multiplier *= 0.8;
       }
     }
 
     // Apply adjustment
     const newMaxRequests = Math.round(platformConfig.maxRequests * multiplier);
-    const adjustedMax = Math.max(5, Math.min(50, newMaxRequests)); // Keep between 5-50
+    const adjustedMax = Math.max(5, Math.min(50, newMaxRequests)); // Keep between 5-100
 
     if (adjustedMax !== platformConfig.maxRequests) {
       platformConfig.maxRequests = adjustedMax;
-      
+
       logger.info('RateLimitMiddleware: Adjusted rate limits', {
         platform,
         oldMax: platformConfig.maxRequests,
         newMax: adjustedMax,
         multiplier,
-        adjustment
+        adjustment,
       });
     }
   }
@@ -267,11 +273,11 @@ export class RateLimitMiddleware {
     const now = new Date();
     const hour = now.getHours();
     const dayOfWeek = now.getDay();
-    
+
     // Business hours: Monday-Friday 8 AM - 6 PM
     const isBusinessDay = dayOfWeek >= 1 && dayOfWeek <= 5;
     const isBusinessHour = hour >= 8 && hour < 18;
-    
+
     return isBusinessDay && isBusinessHour;
   }
 
@@ -285,7 +291,7 @@ export class RateLimitMiddleware {
       successRate: 1.0,
       consecutiveFailures: 0,
       isInBurst: false,
-      peakHourActive: this.isPeakHours()
+      peakHourActive: this.isPeakHours(),
     };
   }
 
@@ -305,7 +311,7 @@ export class RateLimitMiddleware {
   private cleanOldRequests(state: RateLimitState, now: number): void {
     const windowStart = now - this.config.windowMs;
     state.requests = state.requests.filter(req => req.timestamp > windowStart);
-    
+
     if (state.requests.length === 0) {
       state.currentWindowStart = now;
     }
@@ -321,7 +327,7 @@ export class RateLimitMiddleware {
       priority?: 'low' | 'medium' | 'high';
     },
     state: RateLimitState
-  ): { maxRequests: number; windowMs: number; } {
+  ): { maxRequests: number; windowMs: number } {
     // Start with platform-specific or default limits
     const platformConfig = this.config.platformLimits[request.platform];
     let maxRequests = platformConfig?.maxRequests || this.config.maxRequests;
@@ -342,9 +348,14 @@ export class RateLimitMiddleware {
 
     // Apply adaptive scaling based on success rate
     if (this.config.adaptiveScaling) {
-      const successMultiplier = state.successRate < 0.5 ? 0.5 :
-                               state.successRate < 0.7 ? 0.7 :
-                               state.successRate > 0.95 ? 1.2 : 1.0;
+      const successMultiplier =
+        state.successRate < 0.5
+          ? 0.5
+          : state.successRate < 0.7
+            ? 0.7
+            : state.successRate > 0.95
+              ? 1.2
+              : 1.0;
       maxRequests = Math.round(maxRequests * successMultiplier);
     }
 
@@ -357,13 +368,13 @@ export class RateLimitMiddleware {
 
     // Apply consecutive failure penalty
     if (state.consecutiveFailures > 3) {
-      const failurePenalty = 1 - (state.consecutiveFailures * 0.1); // 10% reduction per failure
+      const failurePenalty = 1 - state.consecutiveFailures * 0.1; // 10% reduction per failure
       maxRequests = Math.round(maxRequests * Math.max(0.3, failurePenalty)); // Minimum 30%
     }
 
     return {
       maxRequests: Math.max(1, maxRequests), // At least 1 request allowed
-      windowMs
+      windowMs,
     };
   }
 
@@ -372,7 +383,7 @@ export class RateLimitMiddleware {
    */
   private isRequestAllowed(
     currentRequests: number,
-    limits: { maxRequests: number; windowMs: number; },
+    limits: { maxRequests: number; windowMs: number },
     state: RateLimitState
   ): boolean {
     // Check normal limit
@@ -387,7 +398,7 @@ export class RateLimitMiddleware {
       logger.debug('RateLimitMiddleware: Entering burst mode', {
         currentRequests,
         normalLimit: limits.maxRequests,
-        burstLimit
+        burstLimit,
       });
       return true;
     }
@@ -399,7 +410,7 @@ export class RateLimitMiddleware {
    * Calculate retry after time
    */
   private calculateRetryAfter(
-    limits: { maxRequests: number; windowMs: number; },
+    limits: { maxRequests: number; windowMs: number },
     state: RateLimitState
   ): number {
     if (state.requests.length === 0) {
@@ -408,11 +419,11 @@ export class RateLimitMiddleware {
 
     // Find oldest request in current window
     const oldestRequest = state.requests[0];
-    const timeToExpire = (oldestRequest.timestamp + limits.windowMs) - Date.now();
-    
+    const timeToExpire = oldestRequest.timestamp + limits.windowMs - Date.now();
+
     // Add buffer time
     const bufferTime = 5000; // 5 seconds buffer
-    
+
     return Math.max(1000, timeToExpire + bufferTime);
   }
 
@@ -431,13 +442,13 @@ export class RateLimitMiddleware {
     const baseDelay = await this.timingManager.applyRequestDelay({
       isHealthcare: request.isHealthcare,
       priority: request.priority,
-      respectPeakHours: true
+      respectPeakHours: true,
     });
 
     // Additional delay based on current rate
     const currentRate = this.calculateCurrentRate(state);
     const targetRate = this.config.maxRequests / (this.config.windowMs / 1000); // requests per second
-    
+
     if (currentRate > targetRate) {
       const ratePenalty = (currentRate / targetRate) * 2000; // Up to 2 seconds penalty
       return baseDelay + ratePenalty;
@@ -455,7 +466,7 @@ export class RateLimitMiddleware {
     const now = Date.now();
     const windowStart = now - this.config.windowMs;
     const recentRequests = state.requests.filter(req => req.timestamp > windowStart);
-    
+
     return recentRequests.length / (this.config.windowMs / 1000);
   }
 
@@ -467,7 +478,7 @@ export class RateLimitMiddleware {
 
     const recentRequests = state.requests.slice(-20); // Last 20 requests
     const successfulRequests = recentRequests.filter(req => req.success).length;
-    
+
     state.successRate = successfulRequests / recentRequests.length;
   }
 
@@ -491,10 +502,10 @@ export class RateLimitMiddleware {
   public updateConfig(newConfig: Partial<RateLimitConfig>): void {
     const oldConfig = { ...this.config };
     this.config = { ...this.config, ...newConfig };
-    
+
     logger.info('RateLimitMiddleware: Configuration updated', {
       oldConfig,
-      newConfig: this.config
+      newConfig: this.config,
     });
   }
 
@@ -511,12 +522,12 @@ export class RateLimitMiddleware {
   public isPlatformLimited(platform: string): boolean {
     const platformState = this.getPlatformState(platform);
     this.cleanOldRequests(platformState, Date.now());
-    
+
     const limits = this.calculateCurrentLimits(
       { platform: platform as 'google' | 'yelp' | 'general', isHealthcare: true },
       platformState
     );
-    
+
     return platformState.requests.length >= limits.maxRequests;
   }
 
@@ -525,13 +536,13 @@ export class RateLimitMiddleware {
    */
   public getTimeUntilAvailable(platform: string): number {
     if (!this.isPlatformLimited(platform)) return 0;
-    
+
     const platformState = this.getPlatformState(platform);
     const limits = this.calculateCurrentLimits(
       { platform: platform as 'google' | 'yelp' | 'general', isHealthcare: true },
       platformState
     );
-    
+
     return this.calculateRetryAfter(limits, platformState);
   }
 }

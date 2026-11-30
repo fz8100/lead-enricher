@@ -47,7 +47,7 @@ if not exist .env (
     echo NODE_ENV=development > .env
     echo PORT=3001 >> .env
     echo DATABASE_URL=file:./prisma/dev.db >> .env
-    echo APIFY_TOKEN=REMOVED_APIFY_TOKEN >> .env
+    echo APIFY_TOKEN=your_apify_api_token >> .env
     echo Environment file created.
 ) else (
     echo Environment file already exists.
